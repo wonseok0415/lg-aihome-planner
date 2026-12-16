@@ -528,7 +528,9 @@ function show3D(withIot) {
   if (side[0] * (liv.x + liv.w / 2 - cx) + side[1] * (liv.y + liv.h / 2 - cy) > 0) side = [-side[0], -side[1]];
   scene.build(plan, walls, withIot ? [...plan.items, ...iot] : plan.items, { showIot: withIot, labels: true, front, side, entry: entryOf(walls), porch: porchOf(entryOf(walls)) });
   scene.setNav(buildNav(plan, walls, plan.items, porchOf(entryOf(walls))));
-  const sp = spots(); scene.place(sp.sofa.x, sp.sofa.y);
+  // 캐릭터는 현관문 밖에서 문을 바라보고 시작한다. 귀가 웰컴이 같은 자리에서 시작해 자연스럽게 이어진다
+  const sp = spots(), e = entryOf(walls3d);
+  scene.place(sp.outside.x, sp.outside.y, e ? Math.atan2(e.nx, e.ny) : undefined);
 }
 function setView(kind, o) {
   for (const x of $('viewTools').children) x.classList.toggle('on', x.dataset.view === kind);
