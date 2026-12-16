@@ -484,11 +484,14 @@ export function createScene(host) {
     disposeAll();
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
     for (const r of plan.rooms) { x0 = Math.min(x0, r.x); z0 = Math.min(z0, r.y); x1 = Math.max(x1, r.x + r.w); z1 = Math.max(z1, r.y + r.h); }
+    const slab = { dx: x1 - x0, dz: z1 - z0, x: (x0 + x1) / 2, z: (z0 + z1) / 2 };   // 집 바닥판은 방 범위만
+    // 화면 가운데와 맞춤 범위에는 현관 밖 디딤 공간도 넣는다: 캐릭터가 현관문 밖에서 시작한다
+    if (opts.porch) { const q = opts.porch; x0 = Math.min(x0, q.x0); z0 = Math.min(z0, q.y0); x1 = Math.max(x1, q.x1); z1 = Math.max(z1, q.y1); }
     center = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }; ext = { dx: x1 - x0, dz: z1 - z0 }; size = Math.max(ext.dx, ext.dz);
     world.position.set(-center.x, 0, -center.z);
     entry = opts.entry || null;
     const base = mat('#cfcbc4', { roughness: 0.95 });
-    rbox(ext.dx + 1.2, 0.3, ext.dz + 1.2, center.x, -0.155, center.z, base, house, 0.3, 0.06);
+    rbox(slab.dx + 1.2, 0.3, slab.dz + 1.2, slab.x, -0.155, slab.z, base, house, 0.3, 0.06);
 
     // 현관 앞 (집 밖에서 문을 열고 들어오는 장면용)
     if (opts.porch) {

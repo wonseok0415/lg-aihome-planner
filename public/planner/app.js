@@ -519,11 +519,13 @@ function show3D(withIot) {
   if (!scene) scene = createScene($('three'));
   scene.resize();
   const walls = walls3d = computeWalls(plan);
-  // 카메라는 거실의 큰 창 쪽에 둔다
+  // 카메라는 현관 바깥쪽에 둔다: 현관문 밖에서 시작하는 캐릭터와 현관문이 화면 앞쪽에 보인다.
+  // 현관이 없으면 거실의 큰 창 쪽에 둔다
   const b = bbox(plan), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
   const liv = plan.rooms.find(r => r.type === 'living') || plan.rooms[0];
   const win = plan.openings.filter(o => o.room === liv.id && o.type === 'window').sort((p, q) => q.width - p.width)[0];
-  const front = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[win ? win.side : 'S'];
+  const ent = entryOf(walls);
+  const front = ent ? [-ent.nx, -ent.ny] : { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[win ? win.side : 'S'];
   let side = [-front[1], front[0]];
   if (side[0] * (liv.x + liv.w / 2 - cx) + side[1] * (liv.y + liv.h / 2 - cy) > 0) side = [-side[0], -side[1]];
   scene.build(plan, walls, withIot ? [...plan.items, ...iot] : plan.items, { showIot: withIot, labels: true, front, side, entry: entryOf(walls), porch: porchOf(entryOf(walls)) });
