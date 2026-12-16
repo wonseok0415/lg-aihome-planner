@@ -69,13 +69,21 @@ const rugTex = ctex(512, 512, (g, w, h) => {
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.14})`; g.fillRect(r() * w, r() * h, 2, 2); }
   g.strokeStyle = '#b39a7c'; g.lineWidth = 6; g.strokeRect(22, 22, w - 44, h - 44); g.lineWidth = 2; g.strokeRect(40, 40, w - 80, h - 80);
 });
-const tvTex = ctex(1024, 576, (g, w, h) => {
+// 화면 글자와 같은 Pretendard (docs/decisions/typography.md)
+const FONT = '"Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif';
+const TV_TEXT = ['어서 오세요', '실내 24°C  ·  습도 45%  ·  공기질 좋음'];
+const drawTv = (g, w, h) => {
   g.fillStyle = '#0b2140'; g.fillRect(0, 0, w, h);
   const a = g.createRadialGradient(w * 0.78, h * 0.25, 10, w * 0.78, h * 0.25, w * 0.55); a.addColorStop(0, 'rgba(210,90,60,.75)'); a.addColorStop(1, 'rgba(210,90,60,0)'); g.fillStyle = a; g.fillRect(0, 0, w, h);
   const b = g.createRadialGradient(w * 0.15, h * 0.95, 10, w * 0.15, h * 0.95, w * 0.5); b.addColorStop(0, 'rgba(40,170,160,.55)'); b.addColorStop(1, 'rgba(40,170,160,0)'); g.fillStyle = b; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#fff'; g.font = '600 76px -apple-system,"Apple SD Gothic Neo",sans-serif'; g.fillText('어서 오세요', 72, 260);
-  g.font = '400 32px -apple-system,"Apple SD Gothic Neo",sans-serif'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText('실내 24°C  ·  습도 45%  ·  공기질 좋음', 74, 330);
-});
+  g.fillStyle = '#fff'; g.font = `600 76px ${FONT}`; g.fillText(TV_TEXT[0], 72, 260);
+  g.font = `400 32px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(TV_TEXT[1], 74, 330);
+};
+const tvTex = ctex(1024, 576, drawTv);
+// 웹 글꼴은 필요한 글자를 쓸 때 내려받으므로, 받은 뒤 TV 화면을 다시 그린다
+if (document.fonts) Promise.all(TV_TEXT.map(t => document.fonts.load(`600 76px ${FONT}`, t))).then(() => {
+  drawTv(tvTex.image.getContext('2d'), tvTex.image.width, tvTex.image.height); tvTex.needsUpdate = true;
+}).catch(() => {});
 const dots = ctex(128, 128, (g, w, h) => {
   g.fillStyle = '#f1f0ec'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(60,66,72,.55)';
   for (let y = 4; y < h; y += 8) for (let x = (y / 8 % 2) * 4 + 2; x < w; x += 8) { g.beginPath(); g.arc(x, y, 1.5, 0, PI * 2); g.fill(); }
@@ -335,16 +343,13 @@ const MODELS = {
 };
 const TOP = { tv: 0.95, aircon: 1.85, airconW: 0.3, purifier: 0.95, fridge: 1.85, oven: 0.4, styler: 1.9, washer: 1.95, robot: 0.5, hub: 0.08, doorlock: 0.24, doorsensor: 0.06, motion: 0.06, temphumid: 0.05, airsensor: 0.12, switch: 0.1, button: 0.05, plug: 0.1, light: 2.3 };
 
-function labelSprite(text, color = '#111111', bg = 'rgba(255,255,255,0.92)') {
-  const c = document.createElement('canvas'), ctx = c.getContext('2d');
-  const font = '600 40px -apple-system, "Apple SD Gothic Neo", sans-serif';
-  ctx.font = font; c.width = Math.ceil(ctx.measureText(text).width) + 40; c.height = 64;
-  ctx.font = font; ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(0, 0, c.width, c.height, 32); ctx.fill();
-  ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 20, 34);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, toneMapped: false, sizeAttenuation: false }));
-  const h = 0.024; sp.scale.set(h * c.width / c.height, h, 1); sp.renderOrder = 10; sp.material.userData.own = true;
-  return sp;
+// 이름표는 3D 그림이 아니라 화면 글자로 3D 위에 띄운다. 3D 해상도가 낮아져도 글자는 선명하다
+// (docs/decisions/typography.md). 크기는 예전 스프라이트와 같게 화면 높이에 비례한다
+const LABEL_H = 0.024;   // 화면 높이 대비 이름표 높이 계수(예전 스프라이트 scale.y)
+function labelEl(text, color = '#111111', bg = 'rgba(255,255,255,0.92)') {
+  const el = document.createElement('span');
+  el.className = 'tag3d'; el.textContent = text; el.style.color = color; el.style.background = bg;
+  return el;
 }
 
 // 캐릭터: ThinQ Real 가상 투어와 같은 머리 큰 인형 체형
@@ -378,6 +383,9 @@ export function createScene(host) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.append(renderer.domElement);
   const canvas = renderer.domElement; canvas.style.touchAction = 'none';
+  const labelLayer = document.createElement('div'); labelLayer.className = 'tag3dLayer'; labelLayer.setAttribute('aria-hidden', 'true');
+  host.append(labelLayer);
+  const lblV = new THREE.Vector3();
 
   const scene = new THREE.Scene();
   const DAY = new THREE.Color('#d3dbe2'), DUSK = new THREE.Color('#252935'), DAYG = new THREE.Color('#c6c3bc'), DUSKG = new THREE.Color('#1e2129');
@@ -452,7 +460,7 @@ export function createScene(host) {
       if (n.geometry) n.geometry.dispose();
       if (n.material && (n.userData.own || n.material.userData.own)) { n.material.map?.dispose(); n.material.dispose(); }
     });
-    house.clear();
+    house.clear(); labelLayer.replaceChildren();
     Object.assign(st, { lamps: [], screens: [], pieces: [], meshes: [], doors: [], labels: [], byType: new Map(), marks: [], hot: new Set() });
   }
   // 벽·창·문 조각: 조각마다 재질을 따로 두어 캐릭터를 가릴 때 그 조각만 투명하게 한다
@@ -588,9 +596,9 @@ export function createScene(host) {
       if (showLabel) {
         const iot = c.kind !== 'appl';
         const lift = { hub: 0.32, airsensor: 0.2, switch: 0.3, temphumid: 0.2, plug: 0.2 }[it.type] || 0.22;   // 가까이 붙은 이름표가 겹치지 않게
-        const sp = labelSprite(c.name, iot ? '#ffffff' : '#111111', iot ? (c.kind === 'hub' ? 'rgba(165,0,52,0.96)' : 'rgba(28,28,28,0.94)') : undefined);
-        sp.position.set(it.x, (c.y0 || 0) + (TOP[it.type] || 1) + lift, it.y); house.add(sp);
-        st.labels.push({ sp, type: it.type, x: it.x, z: it.y, sx: sp.scale.x, sy: sp.scale.y });
+        const el = labelEl(c.name, iot ? '#ffffff' : '#111111', iot ? (c.kind === 'hub' ? 'rgba(165,0,52,0.96)' : 'rgba(28,28,28,0.94)') : undefined);
+        labelLayer.append(el);
+        st.labels.push({ el, at: new THREE.Vector3(it.x, (c.y0 || 0) + (TOP[it.type] || 1) + lift, it.y), type: it.type, x: it.x, z: it.y, shown: null });
       }
     }
     // 그림자 없는 실내등은 계산이 무거워 거실·복도·현관 세 곳만 실제 빛을 낸다
@@ -728,14 +736,21 @@ export function createScene(host) {
     }
     // ---- 이름표: 따라가기에서는 캐릭터 근처와 지금 동작하는 기기만, 현관 시점에서는 문 근처만
     const pulse = 1.1 + Math.sin(t0 * 5) * 0.06;
+    renderer.render(scene, camera);
+    const lw = host.clientWidth, lh = host.clientHeight;
+    labelLayer.style.setProperty('--lh', `${(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2).toFixed(2)}px`);
     for (const l of st.labels) {
       const hot = st.hot.has(l.type);
-      l.sp.scale.set(l.sx * (hot ? pulse : 1), l.sy * (hot ? pulse : 1), 1); l.sp.renderOrder = hot ? 11 : 10;
-      if (st.hot.size) { l.sp.visible = hot; continue; }
-      l.sp.visible = mode === 'entry' ? Math.hypot(l.x - entry.x, l.z - entry.y) < 1.2
-        : mode === 'follow' || l.type === 'switch' ? st.hot.has(l.type) || Math.hypot(l.x - pos.x, l.z - pos.z) < 3.6 : true;
+      let vis = st.hot.size ? hot
+        : mode === 'entry' ? Math.hypot(l.x - entry.x, l.z - entry.y) < 1.2
+        : mode === 'follow' || l.type === 'switch' ? hot || Math.hypot(l.x - pos.x, l.z - pos.z) < 3.6 : true;
+      if (vis) { lblV.copy(l.at).project(camera); vis = lblV.z < 1; }   // 카메라 뒤에 있으면 숨긴다
+      if (vis !== l.shown) { l.el.style.display = vis ? '' : 'none'; l.shown = vis; }
+      if (!vis) continue;
+      const x = (lblV.x + 1) / 2 * lw, y = (1 - lblV.y) / 2 * lh;
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)${hot ? ` scale(${pulse.toFixed(3)})` : ''}`;
+      l.el.style.zIndex = hot ? 2 : 1;
     }
-    renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(tick);
   function resize() {

@@ -21,8 +21,8 @@
 
 ## 인터넷 연결
 
-3D에 쓰는 three.js 0.170.0은 `public/planner/vendor/three/`에 들어 있어 인터넷 없이 동작합니다.
-Pretendard 글꼴만 jsdelivr CDN에서 불러오며, 막혀 있어도 기본 글꼴로 보입니다. PC에 LG스마트체가 있으면 그 글꼴이 먼저 쓰입니다.
+3D에 쓰는 three.js 0.170.0과 Pretendard 1.3.9 글꼴은 `public/planner/vendor/`에 들어 있어 인터넷 없이 동작합니다.
+PC에 다른 글꼴(LG스마트체 등)이 설치돼 있어도 누구에게나 Pretendard로 똑같이 보입니다(`docs/decisions/typography.md`).
 
 ## 파일 구성
 
@@ -39,6 +39,7 @@ Pretendard 글꼴만 jsdelivr CDN에서 불러오며, 막혀 있어도 기본 �
 | `plan.json` | 샘플 도면(방·문·창) |
 | `images/` | 샘플 평면도, 로고 |
 | `vendor/three/` | three.js 0.170.0 (MIT, 필요한 파일 2개만) |
+| `vendor/pretendard/` | Pretendard 1.3.9 가변 글꼴, 한글 조각 파일(SIL OFL) |
 
 저장소 루트
 
