@@ -1,0 +1,31 @@
+{
+  "name": "샘플 평면 (전용 80.64㎡, 방3·욕실2)",
+  "source": "평면도 이미지에서 AI가 읽은 구조. 치수는 전용면적 기준 추정값",
+  "wallHeight": 2.4,
+  "rooms": [
+    { "id": "balcony",  "name": "발코니",   "type": "balcony",  "x": 0.0, "y": 0.0, "w": 1.3, "h": 8.5 },
+    { "id": "living",   "name": "거실·주방", "type": "living",   "x": 1.3, "y": 0.0, "w": 6.7, "h": 4.2 },
+    { "id": "room1",    "name": "방 1",     "type": "bedroom",  "x": 8.0, "y": 0.0, "w": 3.2, "h": 4.2 },
+    { "id": "hall",     "name": "복도",     "type": "hall",     "x": 5.2, "y": 4.2, "w": 3.8, "h": 1.1 },
+    { "id": "entrance", "name": "현관",     "type": "entrance", "x": 9.0, "y": 4.2, "w": 2.2, "h": 1.1 },
+    { "id": "master",   "name": "안방",     "type": "bedroom",  "x": 1.3, "y": 4.2, "w": 3.9, "h": 4.3 },
+    { "id": "bath1",    "name": "공용 욕실", "type": "bath",     "x": 5.2, "y": 5.3, "w": 2.0, "h": 1.8 },
+    { "id": "bath2",    "name": "안방 욕실", "type": "bath",     "x": 5.2, "y": 7.1, "w": 2.0, "h": 1.4 },
+    { "id": "storage",  "name": "창고",     "type": "storage",  "x": 7.2, "y": 5.3, "w": 0.8, "h": 3.2 },
+    { "id": "room2",    "name": "방 2",     "type": "bedroom",  "x": 8.0, "y": 5.3, "w": 3.2, "h": 3.2 }
+  ],
+  "openings": [
+    { "room": "entrance", "side": "E", "type": "entry",   "offset": 0.1,  "width": 0.9 },
+    { "room": "entrance", "side": "W", "type": "open",   "offset": 0.0,  "width": 1.1 },
+    { "room": "hall",     "side": "N", "type": "open",   "offset": 0.0,  "width": 2.8 },
+    { "room": "room1",    "side": "S", "type": "door",   "offset": 0.1,  "width": 0.9 },
+    { "room": "master",   "side": "E", "type": "door",   "offset": 0.1,  "width": 0.9 },
+    { "room": "bath1",    "side": "N", "type": "door",   "offset": 0.2,  "width": 0.8 },
+    { "room": "bath2",    "side": "W", "type": "door",   "offset": 0.3,  "width": 0.8 },
+    { "room": "storage",  "side": "N", "type": "door",   "offset": 0.05, "width": 0.7 },
+    { "room": "room2",    "side": "N", "type": "door",   "offset": 0.05, "width": 0.9 },
+    { "room": "living",   "side": "W", "type": "window", "offset": 0.8,  "width": 2.8 },
+    { "room": "master",   "side": "W", "type": "window", "offset": 0.5,  "width": 2.6 },
+    { "room": "balcony",  "side": "W", "type": "window", "offset": 0.8,  "width": 6.9 }
+  ]
+}
