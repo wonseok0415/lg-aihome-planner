@@ -1,26 +1,32 @@
 # LG AI홈 플래너
 
-고객이 자기 집 도면으로 LG 가전·IoT 배치와 자동화를 미리 체험하는 웹 시제품.
+[![Claude Hunt](https://img.shields.io/badge/Claude_Hunt-강의-000000)](https://www.claude-hunt.com)
+
+고객이 자기 집 도면으로 LG 가전·IoT 배치와 자동화를 미리 체험하는 웹 시제품(학습용 개인 프로젝트).
 5단계: 도면 올리기 → 도면 확인(2D 편집) → 3D로 보기 → 자동화 제안 → ThinQ 앱에 적용.
+
+[Claude Hunt](https://www.claude-hunt.com) 강의 템플릿(Next.js 16)으로 만든 저장소이며, `main`에 올리면 Vercel이 자동으로 배포합니다.
 
 ## 실행
 
-빌드 과정이 없습니다. 폴더째 옮긴 뒤 작은 웹 서버만 띄우면 됩니다. (파일을 더블클릭해 `file://`로 열면 동작하지 않습니다.)
+`index.html`을 더블클릭해 `file://`로 열면 첫 화면만 보이고 동작하지 않습니다. 아래 방법 중 하나로 작은 서버를 띄웁니다.
 
-| 환경 | 방법 |
-|---|---|
-| Windows | `start.bat` 더블클릭 (Python 필요) |
-| Mac | 터미널에서 `python3 serve.py` |
-| Python이 없을 때 | `npx serve -l 5173` (Node.js) 또는 VS Code "Live Server" |
+| 방법 | 명령 | 주소 |
+|---|---|---|
+| 빠른 확인(Windows) | `start.bat` 더블클릭 | http://localhost:5173 |
+| 빠른 확인(Node/Python) | `node serve.mjs` 또는 `python3 serve.py` | http://localhost:5173 |
+| 배포와 같은 구성 | `bun install` 후 `bun dev` | http://localhost:3000 |
 
-브라우저에서 http://localhost:5173 을 엽니다.
+빠른 확인용 서버는 `public/planner/`만 내보내며 설치가 필요 없습니다. 보는 동안 서버 창을 닫지 마세요.
 
 ## 인터넷 연결
 
-3D에 쓰는 three.js 0.170.0은 `vendor/three/`에 들어 있어 인터넷 없이 동작합니다.
+3D에 쓰는 three.js 0.170.0은 `public/planner/vendor/three/`에 들어 있어 인터넷 없이 동작합니다.
 Pretendard 글꼴만 jsdelivr CDN에서 불러오며, 막혀 있어도 기본 글꼴로 보입니다. PC에 LG스마트체가 있으면 그 글꼴이 먼저 쓰입니다.
 
 ## 파일 구성
+
+플래너 앱(`public/planner/`)
 
 | 파일 | 내용 |
 |---|---|
@@ -33,13 +39,21 @@ Pretendard 글꼴만 jsdelivr CDN에서 불러오며, 막혀 있어도 기본 �
 | `plan.json` | 샘플 도면(방·문·창) |
 | `images/` | 샘플 평면도, 로고 |
 | `vendor/three/` | three.js 0.170.0 (MIT, 필요한 파일 2개만) |
-| `serve.py`, `start.bat` | 개발용 서버(캐시 방지) |
-| `CLAUDE.md` | Claude와 이어서 작업할 때 읽히는 프로젝트 안내 |
+
+저장소 루트
+
+| 파일 | 내용 |
+|---|---|
+| `next.config.ts` | 첫 주소(`/`)를 `/planner/index.html`로 보내는 설정 |
+| `app/`, `components/`, `lib/` | 강의 템플릿의 Next.js 뼈대(새 화면을 만들 때 사용) |
+| `serve.mjs`, `serve.py`, `start.bat` | 빠른 확인용 서버(캐시 방지) |
+| `CLAUDE.md`, `AGENTS.md` | Claude와 이어서 작업할 때 읽히는 프로젝트 안내 |
+| `.claude/skills/` | 강의 템플릿의 Skill(`/define-product`, `/shape-idea`, `/implement` 등) |
 
 ## 공개 전에 바꿀 것
 
-- `images/lg_logo.svg` — 임시로 그린 심벌입니다. **CI 공식 파일로 같은 이름으로 교체**하세요.
-- `images/sample_plan.png` — 포털 워터마크가 있는 평면도입니다. 직접 그린 도면으로 교체하세요.
+- `public/planner/images/lg_logo.svg` — 임시로 그린 심벌입니다. CI 공식 파일로 같은 이름으로 교체하세요.
+- `public/planner/images/sample_plan.png` — 포털 워터마크가 있는 평면도입니다. 직접 그린 도면으로 교체하세요.
 - 5단계 "따라하기 가이드"의 ThinQ 앱 메뉴 이름 — 실제 앱 화면과 대조가 필요합니다.
 - IoT 가격 — LGE.com 2026-12-15 판매가 기준입니다.
 
@@ -48,3 +62,27 @@ Pretendard 글꼴만 jsdelivr CDN에서 불러오며, 막혀 있어도 기본 �
 - 도면 이미지 자동 인식(지금은 샘플 도면을 고쳐 맞추는 방식)
 - 올린 이미지의 위치·크기 수동 맞춤
 - ThinQ 앱에 루틴 자동 등록(공개 API에 루틴 생성 기능이 없음)
+
+## 템플릿 스크립트
+
+| 명령어 | 설명 |
+|---|---|
+| `bun dev` | 개발 서버 실행 |
+| `bun run build` | 프로덕션 빌드 |
+| `bun run lint` | ESLint 실행 |
+| `bun run typecheck` | `tsc --noEmit` 타입 검사 |
+| `bun run test` | Vitest 단위 테스트 |
+| `bun run test:e2e` | Playwright E2E 테스트 |
+
+## Claude Code 워크플로우
+
+```mermaid
+flowchart LR
+    DP["define-product"] --> PRODUCT[/"PRODUCT.md"/]
+    PRODUCT --> SI["shape-idea"]
+    SI --> SPEC[/"docs/specs/&lt;slug&gt;/spec.md"/]
+    SPEC --> IMP["implement"]
+    IMP --> PR["pr"]
+```
+
+사용법은 [docs.claude-hunt.com](https://docs.claude-hunt.com)에서 확인하세요.

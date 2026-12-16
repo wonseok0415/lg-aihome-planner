@@ -1,11 +1,21 @@
+@AGENTS.md
+
 # LG AI홈 플래너 — 작업 안내
 
 고객이 자기 집 도면으로 LG 가전·IoT 배치와 자동화를 체험하는 웹 시제품. 품질 기준은 ThinQ Real 가상 투어.
 실행·파일 구성은 `README.md` 참고.
 
-## 구조 규칙
+## 저장소 구성
 
-- 빌드 없는 정적 웹앱: HTML + ES 모듈 + three.js 0.170(importmap). 프레임워크·번들러를 들이지 않는다.
+- 강의 템플릿(Next.js 16)으로 만든 저장소이고, Vercel이 `main`을 배포한다.
+- 플래너 앱 본체는 `public/planner/`에 있는 정적 웹앱이다. Next.js는 이 폴더를 그대로 내보내는 그릇 역할만 한다.
+  첫 주소(`/`)는 `next.config.ts`의 redirect로 `/planner/index.html`로 보낸다.
+- 아래 "구조 규칙"의 파일 이름은 모두 `public/planner/` 기준이다.
+- 템플릿의 Next.js·shadcn 지침(AGENTS.md)은 `app/` 아래 새 화면을 만들 때 적용한다. 플래너 앱을 React로 옮기는 일은 따로 정하기 전까지 하지 않는다.
+
+## 구조 규칙 (public/planner)
+
+- 빌드 없는 정적 웹앱: HTML + ES 모듈 + three.js 0.170(importmap). 이 폴더 안에는 프레임워크·번들러를 들이지 않는다.
 - 좌표: 도면 단위 m. 도면 x → 3D x, 도면 y → 3D z. 가구는 앞면이 +z, `rot`(도)는 Y축 회전.
 - 도면 모델: `rooms[{id,name,type,x,y,w,h}]`, `openings[{room,side(N/S/W/E),type(door/open/window/entry),offset,width}]`.
   벽은 `computeWalls(plan)`이 방 사각형에서 계산한다(`solids`, `gaps`).
@@ -14,14 +24,17 @@
 - 자동화 추가: `automations.js`의 `steps`에 `dev`(강조할 제품 종류), `walk`(이동할 자리), `fx`(조명·TV 효과), `pose`(sit/lie).
   자리 이름은 `app.js`의 `spots()`에 있다.
 - 3D 카메라는 OrbitControls가 아니라 자체 리그(yaw/pitch/dist를 부드럽게 따라감). 벽은 캐릭터를 가릴 때만 투명해진다.
+- 파일 안의 경로는 모두 상대 경로(`./app.js`, `./images/…`)로 쓴다. 배포 주소에서 `/planner/` 아래에 놓이기 때문이다.
 
 ## 확인 방법
 
-- `node --check *.js`로 문법 확인 후 브라우저에서 1→5단계를 직접 돌려 본다. 자동 시험은 없다.
+- `node --check public/planner/*.js`로 문법 확인 후 브라우저에서 1→5단계를 직접 돌려 본다. 플래너 앱에는 자동 시험이 없다.
 - 고친 뒤에는 자동화 6개를 끝까지 재생해 콘솔 오류가 없는지 본다.
+- 빠른 확인은 `node serve.mjs`(http://localhost:5173, 플래너만), 배포와 같은 구성은 `bun dev`(http://localhost:3000 → `/planner/index.html`).
+- `main`에 올리기 전에 `bun run build`가 통과하는지 본다.
 
 ## 지킬 것
 
-- 미출시 제품 정보, 사내 시험 데이터, ThinQ Real 쇼룸 도면 치수는 넣지 않는다.
+- 공개 저장소다. 미출시 제품 정보, 사내 시험 데이터, ThinQ Real 쇼룸 도면 치수는 넣지 않는다.
 - IoT 품목·가격은 LGE.com에서 실제 판매 중인 것만 쓴다(확인일을 주석에 남긴다).
 - 화면 문구는 고객 눈높이의 쉬운 한국어로 쓴다.
