@@ -744,7 +744,8 @@ export function createScene(host) {
       let vis = st.hot.size ? hot
         : mode === 'entry' ? Math.hypot(l.x - entry.x, l.z - entry.y) < 1.2
         : mode === 'follow' || l.type === 'switch' ? hot || Math.hypot(l.x - pos.x, l.z - pos.z) < 3.6 : true;
-      if (vis) { lblV.copy(l.at).project(camera); vis = lblV.z < 1; }   // 카메라 뒤에 있으면 숨긴다
+      // 이름표 자리는 집(house) 기준 좌표라, 집을 화면 가운데로 옮긴 변환을 거쳐 화면에 투영한다. 카메라 뒤면 숨긴다
+      if (vis) { lblV.copy(l.at).applyMatrix4(house.matrixWorld).project(camera); vis = lblV.z < 1; }
       if (vis !== l.shown) { l.el.style.display = vis ? '' : 'none'; l.shown = vis; }
       if (!vis) continue;
       const x = (lblV.x + 1) / 2 * lw, y = (1 - lblV.y) / 2 * lh;
