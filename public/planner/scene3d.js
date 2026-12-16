@@ -385,7 +385,7 @@ export function createScene(host) {
   const canvas = renderer.domElement; canvas.style.touchAction = 'none';
   const labelLayer = document.createElement('div'); labelLayer.className = 'tag3dLayer'; labelLayer.setAttribute('aria-hidden', 'true');
   host.append(labelLayer);
-  const lblV = new THREE.Vector3();
+  const lblV = new THREE.Vector3(); let lastTagH = 0;
 
   const scene = new THREE.Scene();
   const DAY = new THREE.Color('#d3dbe2'), DUSK = new THREE.Color('#252935'), DAYG = new THREE.Color('#c6c3bc'), DUSKG = new THREE.Color('#1e2129');
@@ -736,7 +736,9 @@ export function createScene(host) {
     const pulse = 1.1 + Math.sin(t0 * 5) * 0.06;
     renderer.render(scene, camera);
     const lw = host.clientWidth, lh = host.clientHeight;
-    labelLayer.style.setProperty('--lh', `${(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2).toFixed(2)}px`);
+    const tagH = +(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2).toFixed(1);
+    if (tagH !== lastTagH) { labelLayer.style.setProperty('--lh', `${tagH}px`); lastTagH = tagH; for (const l of st.labels) l.w = 0; }
+    const placed = [], gap = 3;
     for (const l of st.labels) {
       const hot = st.hot.has(l.type);
       let vis = st.hot.size ? hot
@@ -746,7 +748,17 @@ export function createScene(host) {
       if (vis) { lblV.copy(l.at).applyMatrix4(house.matrixWorld).project(camera); vis = lblV.z < 1; }
       if (vis !== l.shown) { l.el.style.display = vis ? '' : 'none'; l.shown = vis; }
       if (!vis) continue;
-      const x = (lblV.x + 1) / 2 * lw, y = (1 - lblV.y) / 2 * lh;
+      if (!l.w) l.w = l.el.offsetWidth;   // 너비는 글자 크기가 바뀔 때만 다시 잰다
+      const s = hot ? pulse : 1, w = l.w * s + gap, h = tagH * s + gap;
+      const x = (lblV.x + 1) / 2 * lw;
+      let y = (1 - lblV.y) / 2 * lh;
+      // 겹치면 위로 비켜 놓는다: 이미 놓인 이름표와 부딪히지 않을 때까지 한 칸씩 올린다
+      for (let k = 0; k < 8; k++) {
+        const hit = placed.find(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < (r.h + h) / 2);
+        if (!hit) break;
+        y = hit.y - (hit.h + h) / 2;
+      }
+      placed.push({ x, y, w, h });
       l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)${hot ? ` scale(${pulse.toFixed(3)})` : ''}`;
       l.el.style.zIndex = hot ? 2 : 1;
     }
