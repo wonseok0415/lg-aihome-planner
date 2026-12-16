@@ -717,7 +717,7 @@ export function createScene(host) {
     if (snap) camera.position.copy(want); else camera.position.lerp(want, Math.min(1, dt * 8));
     camera.lookAt(tgt); snap = false;
 
-    // ---- 캐릭터를 가리는 벽은 투명하게. 전체 보기에서는 카메라 쪽 벽도 투명하게
+    // ---- 캐릭터를 가리는 벽만 투명하게. 전체 보기에서도 벽·현관문은 불투명하게 두고, 안은 화면을 돌려 본다
     hits.clear();
     if (mode !== 'entry') {
       world.updateMatrixWorld();
@@ -727,10 +727,8 @@ export function createScene(host) {
         for (const h of ray.intersectObjects(st.meshes, false)) hits.add(h.object.userData.piece);
       }
     }
-    const side = mode === 'iso' && pitch < 1.35, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
     for (const p of st.pieces) {
-      let t = hits.has(p) ? 0.14 : 1;
-      if (side) { const d = (p.cx - center.x) * dx + (p.cz - center.z) * dz; t = Math.min(t, 0.1 + 0.9 * THREE.MathUtils.smoothstep(d, -size * 0.2, -size * 0.02)); }
+      const t = hits.has(p) ? 0.14 : 1;
       p.op += (t - p.op) * Math.min(1, dt * 8);
       for (const m of p.mats) { m.opacity = m.userData.base * p.op; m.depthWrite = m.userData.base === 1 && p.op > 0.95; }
     }
