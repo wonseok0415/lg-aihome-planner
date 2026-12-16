@@ -1,11 +1,30 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
+rem Dev server: serve.py if real Python exists, otherwise serve.mjs (Node.js)
+rem (WindowsApps python.exe is only a Store shortcut, so test it before use)
+where py >nul 2>nul
+if not errorlevel 1 goto run_py
+python -c "import sys" >nul 2>nul
+if not errorlevel 1 goto run_python
+where node >nul 2>nul
+if not errorlevel 1 goto run_node
+echo Python or Node.js is required. See README.md
+goto end
+
+:run_py
 start "" http://localhost:5173
-rem Python이 있으면 serve.py, 없으면 Node.js의 serve.mjs로 띄운다 (WindowsApps의 python.exe는 Store 바로가기라 제외)
-where py >nul 2>nul && (py serve.py & goto :end)
-python -c "import sys" >nul 2>nul && (python serve.py & goto :end)
-where node >nul 2>nul && (node serve.mjs & goto :end)
-echo Python 또는 Node.js가 필요합니다. README.md를 참고하세요.
+py serve.py
+goto end
+
+:run_python
+start "" http://localhost:5173
+python serve.py
+goto end
+
+:run_node
+start "" http://localhost:5173
+node serve.mjs
+goto end
+
 :end
 pause

@@ -1,10 +1,10 @@
-# 개발용 서버: 고친 파일이 브라우저 캐시에 남지 않도록 no-store 헤더를 붙여 내보낸다
+# 개발용 서버(public/planner): 고친 파일이 브라우저 캐시에 남지 않도록 no-store 헤더를 붙여 내보낸다
 # 실행: python3 serve.py (Windows: py serve.py 또는 start.bat)  →  http://localhost:5173
 import functools
 import http.server
 import os
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "planner")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
