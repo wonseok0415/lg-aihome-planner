@@ -144,15 +144,39 @@
   #plan .itl.appl { fill: #fff; font-weight: 700; font-size: 0.17px; }
 
   /* 5단계 */
-  #s5 { flex: 1; min-width: 0; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; }
+  #s5 { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
   #s5 section { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 26px 24px; overflow: auto; }
+  #s5 section.pick { padding-bottom: 0; display: flex; flex-direction: column; }
+  /* 합계와 구매하기는 루틴 목록을 내려도 칸 아래에 붙어 있다 */
+  .checkout { position: sticky; bottom: 0; margin: auto -24px 0; padding: 14px 24px 18px; background: var(--panel); border-top: 1px solid var(--line); }
   #s5 h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 8px; } #s5 h3 { font-size: 14px; font-weight: 700; margin: 22px 0 8px; }
   #s5 p { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 10px; }
-  .lv { background: var(--soft); border-radius: 14px; padding: 13px 14px; margin-bottom: 8px; font-size: 13px; line-height: 1.55; }
-  .lv em { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-right: 6px; }
-  .lv.l1 em { background: #fdf0dc; color: var(--warn); } .lv.l2 em { background: #e9e7e3; color: var(--muted); }
-  .lv div { color: var(--muted); margin-top: 4px; }
-  .buy { display: flex; flex-wrap: wrap; gap: 6px; } .buy span { font-size: 13px; padding: 9px 12px; background: var(--soft); border-radius: 10px; width: 100%; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .routines { border: 0; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .rt { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .rt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .rt input { grid-row: span 3; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+  .rt b { font-size: 14.5px; letter-spacing: -0.02em; } .rt b span { margin-right: 6px; }
+  .rt small { font-size: 12.5px; color: var(--muted); }
+  .rt .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .rt .tags i { font-style: normal; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: #444; }
+  .rt .tags i.own { color: var(--muted); border-style: dashed; }
+  #s5 p.tagNote { grid-column: 1 / -1; font-size: 12px; margin: 2px 0 0; }
+  .buy { display: flex; flex-direction: column; gap: 6px; } .buy span { font-size: 13px; padding: 9px 12px; background: var(--soft); border-radius: 10px; }
+  .buy .empty { color: var(--muted); }
+  #s5 p.sum { margin: 0 0 10px; } #s5 p.sum b { color: var(--ink); font-size: 17px; margin-right: 6px; }
+  .buyBtn { width: 100%; } .buyBtn:disabled { background: #cfcdc8; border-color: #cfcdc8; cursor: not-allowed; }
+  #s5 p.buyMsg { color: var(--accent); font-weight: 600; margin-top: 8px; }
+  #s5 p.fn { font-size: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  #done { border: 0; border-radius: 20px; padding: 30px 28px 24px; width: min(420px, calc(100% - 32px)); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,.25); }
+  #done::backdrop { background: rgba(17,17,17,.45); }
+  #done .doneIcon { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 24px; font-weight: 700; margin: 0 auto 12px; }
+  #done h2 { text-align: center; font-size: 21px; margin: 0 0 18px; letter-spacing: -0.03em; }
+  .doneSum { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0 0 16px; padding: 14px 16px; background: var(--soft); border-radius: 14px; font-size: 13.5px; }
+  .doneSum dt { color: var(--muted); } .doneSum dd { margin: 0; font-weight: 600; }
+  #done p { font-size: 13px; line-height: 1.6; margin: 0 0 8px; }
+  #done .doneDemo { color: var(--warn); font-weight: 600; background: #fdf0dc; padding: 8px 12px; border-radius: 10px; }
+  .doneBtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   details { border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; }
   details[open] { border-color: var(--ink); }
   details summary { padding: 15px 16px; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; cursor: pointer; }
@@ -276,22 +300,41 @@
 
   <!-- 5 앱에 적용 -->
   <div id="s5" hidden>
-    <section>
-      <h2>내 ThinQ 앱에 적용하기</h2>
-      <p>제안한 자동화를 실제 집에서 쓰려면 ThinQ 앱에 루틴으로 등록해야 합니다.</p>
-      <h3>자동으로 설정해 줄 수 있나요?</h3>
-      <div id="levels"></div>
-      <h3>준비물</h3>
-      <p>제안한 자동화 6가지를 모두 쓰려면 아래 기기가 필요합니다.</p>
+    <section class="pick">
+      <h2>우리 집에 맞는 루틴 고르기</h2>
+      <p>쓰고 싶은 루틴만 남겨 보세요. 고른 루틴에 맞춰 필요한 기기와 금액이 바로 바뀝니다.</p>
+      <fieldset class="routines" id="routines"><legend class="sr">루틴 선택</legend></fieldset>
+      <h3>필요한 기기</h3>
       <div class="buy" id="buy"></div>
-      <p id="buySum" style="margin-top:10px"></p>
+      <div class="checkout">
+        <p id="buySum" class="sum"></p>
+        <button class="btn pri big buyBtn" id="buyBtn" type="button">구매하기</button>
+        <p class="buyMsg" id="buyMsg" hidden>루틴을 하나 이상 골라 주세요.</p>
+      </div>
     </section>
     <section>
-      <h2>따라하기 가이드</h2>
-      <p>자동화마다 아래 순서대로 만들면 됩니다. <b style="color:var(--warn)">초안입니다.</b> 메뉴 이름은 실제 ThinQ 앱 화면과 대조해 다듬어야 합니다.</p>
+      <h2>ThinQ 앱에 루틴 만들기</h2>
+      <p>루틴 하나에 2–3분이면 만들 수 있습니다. 기기가 도착하면 아래 순서대로 따라 해 보세요.</p>
       <div id="guides"></div>
+      <p class="fn">IFA 2026에서 공개된 ThinQ Claw가 출시되면, 루틴 설정도 AI가 대화로 대신해 줄 예정입니다.</p>
     </section>
   </div>
+
+  <dialog id="done" aria-labelledby="doneTitle">
+    <div class="doneIcon" aria-hidden="true">✓</div>
+    <h2 id="doneTitle">구매가 완료되었습니다</h2>
+    <dl class="doneSum">
+      <dt>고른 루틴</dt><dd id="doneRoutines"></dd>
+      <dt>기기</dt><dd id="doneCount"></dd>
+      <dt>합계</dt><dd id="doneTotal"></dd>
+    </dl>
+    <p class="doneNext">기기가 도착하면 아래 가이드대로 ThinQ 앱에 루틴을 만들어 보세요.</p>
+    <p class="doneDemo">학습용 시연이라 실제 결제는 이루어지지 않았습니다.</p>
+    <div class="doneBtns">
+      <button class="btn" id="doneRestart" type="button">처음부터 다시</button>
+      <button class="btn pri" id="doneClose" type="button" autofocus>닫기</button>
+    </div>
+  </dialog>
 </main>
 
 <footer>

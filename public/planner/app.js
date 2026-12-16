@@ -1,5 +1,5 @@
 import { CATALOG, autoLayout, iotLayout } from './catalog.js';
-import { AUTOMATIONS, AUTO_SETUP } from './automations.js';
+import { AUTOMATIONS } from './automations.js';
 import { createScene } from './scene3d.js';
 import { buildNav } from './nav.js';
 
@@ -579,16 +579,36 @@ $('autos').addEventListener('click', e => {
   play(AUTOMATIONS.find(a => a.id === b.dataset.auto));
 });
 
-// ---------- 앱에 적용 ----------
-function drawGuide() {
-  $('levels').innerHTML = AUTO_SETUP.map((l, i) => `<div class="lv l${i}"><em>${l.level}</em><b>${l.title}</b><div>${l.body}</div></div>`).join('');
+// ---------- 앱에 적용: 루틴 고르기 → 필요한 기기 → 구매하기 ----------
+const won = n => n.toLocaleString('ko-KR') + '원';
+const CART_KINDS = new Set(['iot', 'hub']);   // 장바구니에는 IoT 기기만 담는다. 가전은 이미 배치한 것으로 본다
+const devsOf = a => [...new Set(a.steps.flatMap(s => s.dev || []))].filter(t => CATALOG[t]);
+let picked = new Set();
+function cart() {
+  const need = new Set(AUTOMATIONS.filter(a => picked.has(a.id)).flatMap(devsOf));
+  if (picked.size) need.add('hub');   // 허브는 자동화를 실행하는 중심이라 루틴을 하나라도 고르면 넣는다
   const count = {};
-  for (const i of iot) if (CATALOG[i.type].kind !== 'fix') count[i.type] = (count[i.type] || 0) + 1;
-  const won = n => n.toLocaleString('ko-KR') + '원';
-  let sum = 0;
-  $('buy').innerHTML = Object.entries(count).map(([t, n]) => { const c = CATALOG[t]; sum += c.price * n; return `<span><b>${c.name}</b> ${n}개 · ${c.model} · ${won(c.price * n)}</span>`; }).join('');
-  $('buySum').textContent = `합계 약 ${won(sum)} (LGE.com 2026-12-15 판매가 기준, 설치비·결합할인 제외)`;
-  $('guides').innerHTML = AUTOMATIONS.map((a, i) => `
+  for (const i of iot) if (need.has(i.type) && CART_KINDS.has(CATALOG[i.type].kind)) count[i.type] = (count[i.type] || 0) + 1;
+  const rows = Object.entries(count).map(([t, n]) => ({ c: CATALOG[t], n }));
+  return { rows, qty: rows.reduce((s, r) => s + r.n, 0), sum: rows.reduce((s, r) => s + r.c.price * r.n, 0) };
+}
+function drawRoutines() {
+  $('routines').innerHTML = '<legend class="sr">루틴 선택</legend>' + AUTOMATIONS.map(a => `
+    <label class="rt">
+      <input type="checkbox" value="${a.id}"${picked.has(a.id) ? ' checked' : ''}>
+      <b><span aria-hidden="true">${a.icon}</span>${a.name}</b>
+      <small>${a.when}</small>
+      <span class="tags">${devsOf(a).map(t => `<i${CART_KINDS.has(CATALOG[t].kind) ? '' : ' class="own"'}>${CATALOG[t].name}</i>`).join('')}</span>
+    </label>`).join('') + '<p class="tagNote">점선 꼬리표는 이미 배치한 가전이라 구매 목록에 넣지 않았습니다.</p>';
+}
+function drawCart() {
+  const { rows, sum } = cart();
+  $('buy').innerHTML = rows.map(({ c, n }) => `<span><b>${c.name}</b> ${n}개 · ${c.model} · ${won(c.price * n)}</span>`).join('')
+    || '<span class="empty">고른 루틴이 없습니다.</span>';
+  $('buySum').innerHTML = `<b>합계 약 ${won(sum)}</b>LGE.com 2026-12-15 판매가 기준, 설치비·결합할인 제외`;
+  $('buyBtn').disabled = !rows.length; $('buyMsg').hidden = !!picked.size;
+  const sel = AUTOMATIONS.filter(a => picked.has(a.id));
+  $('guides').innerHTML = sel.map((a, i) => `
     <details${i === 0 ? ' open' : ''}>
       <summary><span aria-hidden="true" style="margin:0 6px 0 0">${a.icon}</span>${a.name}<span>${a.when}</span></summary>
       <ol>
@@ -600,6 +620,25 @@ function drawGuide() {
       </ol>
     </details>`).join('');
 }
+function drawGuide() {   // 5단계에 들어올 때마다 루틴 6개를 모두 고른 상태로 시작한다
+  picked = new Set(AUTOMATIONS.map(a => a.id));
+  drawRoutines(); drawCart();
+}
+$('routines').addEventListener('change', e => {
+  const box = e.target.closest('input[type=checkbox]'); if (!box) return;
+  if (box.checked) picked.add(box.value); else picked.delete(box.value);
+  drawCart();
+});
+// 구매 완료 창: 학습용이라 실제 결제 없이 완료 화면만 보여 준다
+$('buyBtn').addEventListener('click', () => {
+  const { rows, qty, sum } = cart(); if (!rows.length) return;
+  $('doneRoutines').textContent = AUTOMATIONS.filter(a => picked.has(a.id)).map(a => a.name).join(', ');
+  $('doneCount').textContent = `${rows.length}종 ${qty}개`;
+  $('doneTotal').textContent = `약 ${won(sum)}`;
+  $('done').showModal();
+});
+$('doneClose').addEventListener('click', () => $('done').close());
+$('doneRestart').addEventListener('click', () => { $('done').close(); maxStep = 1; go(1); });
 
 // ---------- 단계 이동 ----------
 const NEXT = { 2: '3D로 보기 →', 3: '자동화 제안 받기 →', 4: '내 ThinQ 앱에 적용하기 →', 5: '처음부터 다시' };
