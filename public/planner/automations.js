@@ -1,5 +1,5 @@
 // 우리가 먼저 제안하는 자동화 6가지. LGE.com 'AI Home 제품'으로 살 수 있는 품목만 사용 (2026-12-15 확인)
-// steps: 3D에서 차례로 재생. dev=강조할 기기 종류, fx=화면 효과(run: 가전 동작 정도 0~1, vac: 로봇청소기 'clean'|'home')
+// steps: 3D에서 차례로 재생. dev=강조할 기기 종류, fx=화면 효과(run: 가전 동작 정도 0~1, vac: 로봇청소기 'clean'|'home', curtain: 전동 커튼 0=열림~1=닫힘, 3D 연출만 하고 제품 목록에는 없다, window: 거실 창 0=닫힘~1=열림)
 // start=캐릭터가 서 있는 곳, walk=그 단계 전에 캐릭터가 걸어갈 곳, pre=걷기 전에 먼저 줄 효과
 // guide: ThinQ 앱에서 따라 만드는 순서 (초안 — 앱 메뉴 이름은 실제 앱과 대조해 확인 필요)
 
@@ -9,8 +9,9 @@ export const AUTOMATIONS = [
     when: '도어락으로 현관문을 열면',
     summary: '문을 여는 순간 조명과 온도가 맞춰지고, 집을 비운 동안의 상태를 알려줍니다.',
     steps: [
-      { dev: ['doorlock'], text: '스마트 도어락이 문 열림을 알림', walk: 'doorFront', pre: { run: { aircon: 0 }, vac: 'clean' }, fx: { mood: 0.35, lights: 0, tv: false, door: true } },
+      { dev: ['doorlock'], text: '스마트 도어락이 문 열림을 알림', walk: 'doorFront', pre: { run: { aircon: 0 }, vac: 'clean', curtain: 1 }, fx: { mood: 0.35, lights: 0, tv: false, door: true } },
       { dev: ['switch'], text: '현관·복도·거실 조명이 켜짐', walk: 'entryIn', fx: { lights: 1, door: false } },
+      { dev: [], text: '전동 커튼이 열림', fx: { curtain: 0 } },
       { dev: ['robot'], text: '로봇청소기가 청소를 멈추고 주방 하부장 스테이션으로 돌아감', fx: { vac: 'home' } },
       { dev: ['aircon'], text: '에어컨이 평소 좋아하는 온도로 가동', walk: 'sofa', fx: { run: { aircon: 1 } } },
       { dev: ['tv'], text: 'TV에 환영 화면', fx: { tv: true }, pose: 'sit' },
@@ -27,9 +28,10 @@ export const AUTOMATIONS = [
     when: '도어락이 잠긴 뒤 10분간 움직임이 없으면',
     summary: '나가면서 아무것도 끄지 않아도 집이 알아서 절전하고 청소를 시작합니다.',
     steps: [
-      { dev: ['doorlock'], text: '스마트 도어락이 밖에서 잠김', walk: 'outside', pre: { mood: 1, lights: 1, tv: true, door: true, run: { aircon: 1, airconW: 1 }, vac: 'home' }, fx: { door: false } },
+      { dev: ['doorlock'], text: '스마트 도어락이 밖에서 잠김', walk: 'outside', pre: { mood: 1, lights: 1, tv: true, door: true, curtain: 0, run: { aircon: 1, airconW: 1 }, vac: 'home' }, fx: { door: false } },
       { dev: ['motion'], text: '모션/조도 센서가 10분간 움직임 없음을 확인' },
       { dev: ['switch', 'tv', 'plug'], text: '조명·TV·플러그 전원이 꺼짐', fx: { lights: 0, tv: false, mood: 0.55 } },
+      { dev: [], text: '전동 커튼이 닫힘', fx: { curtain: 1 } },
       { dev: ['aircon', 'airconW'], text: '에어컨이 외출 절전으로 전환', fx: { run: { aircon: 0.2, airconW: 0.2 } } },
       { dev: ['robot'], text: '로봇청소기가 청소 시작', fx: { vac: 'clean' } },
     ],
@@ -61,11 +63,11 @@ export const AUTOMATIONS = [
     when: '에어컨을 켠 채 거실 창이 열리면',
     summary: '환기하느라 창을 열면 냉난방을 잠시 멈추고, 닫으면 다시 이어갑니다.',
     steps: [
-      { dev: ['aircon'], text: '에어컨 가동 중', fx: { mood: 1, lights: 0.4, tv: false, run: { aircon: 1 } } },
-      { dev: ['doorsensor'], text: '도어 센서가 거실 창 열림을 감지', walk: 'window' },
+      { dev: ['aircon'], text: '에어컨 가동 중', pre: { window: 0 }, fx: { mood: 1, lights: 0.4, tv: false, run: { aircon: 1 } } },
+      { dev: ['doorsensor'], text: '도어 센서가 거실 창 열림을 감지', walk: 'window', pose: 'push', fx: { window: 1 } },
       { dev: ['aircon'], text: '에어컨이 잠시 멈춤', fx: { run: { aircon: 0 } } },
       { dev: ['hub'], text: 'ThinQ ON이 "창이 열려 있어 냉방을 멈췄어요"라고 안내' },
-      { dev: ['doorsensor', 'aircon'], text: '창을 닫으면 에어컨이 다시 가동', fx: { run: { aircon: 1 } } },
+      { dev: ['doorsensor', 'aircon'], text: '창을 닫으면 에어컨이 다시 가동', fx: { window: 0, run: { aircon: 1 } } },
     ],
     guide: {
       trigger: '기기 → 도어 센서(거실 창) → 열림',

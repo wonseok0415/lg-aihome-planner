@@ -22,6 +22,12 @@ const LOOKS = {
 
 const PI = Math.PI;
 const H = 2.4, T = 0.14, DOOR_H = 2.08;
+// 창·문 틈(gap)이 방 r의 바깥 가장자리(틈이 향한 쪽 벽)에 있는가
+export function windowOnRoom(gp, r) {
+  const e = 0.05, mid = (gp.a + gp.b) / 2;
+  if (gp.axis === 'h') return (gp.side === 'N' || gp.side === 'S') && mid >= r.x - e && mid <= r.x + r.w + e && Math.abs(gp.pos - (gp.side === 'N' ? r.y : r.y + r.h)) < e;
+  return (gp.side === 'W' || gp.side === 'E') && mid >= r.y - e && mid <= r.y + r.h + e && Math.abs(gp.pos - (gp.side === 'W' ? r.x : r.x + r.w)) < e;
+}
 const NRM = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] };
 
 // ---------- 도우미 ----------
@@ -438,7 +444,7 @@ export function createScene(host, { look = 'lite' } = {}) {
   renderer.shadowMap.autoUpdate = false;
   host.append(renderer.domElement);
   const canvas = renderer.domElement; canvas.style.touchAction = 'none';
-  const labelLayer = document.createElement('div'); labelLayer.className = 'tag3dLayer'; labelLayer.setAttribute('aria-hidden', 'true');
+  const labelLayer = document.createElement('div'); labelLayer.className = 'tag3dLayer';
   host.append(labelLayer);
   const lblV = new THREE.Vector3(); let lastTagH = 0;
 
@@ -493,7 +499,7 @@ export function createScene(host, { look = 'lite' } = {}) {
   const SPEED = 1.9;
   const walk = { path: [], done: null, phase: 0, mv: 0 };
   const keys = new Set();
-  let nav = null, last = performance.now(), t0 = 0, onUserWalk = null;
+  let nav = null, last = performance.now(), t0 = 0, onUserWalk = null, onLabel = null;
   const FRAME_MS = 1000 / 30; let lastDraw = 0;
   // 앉기·눕기: 서 있던 자리(from)에서 가구 위(to)로 옮겨 자세를 바꾼다. 다시 움직이면 일어난다
   let pose = null;
@@ -528,9 +534,9 @@ export function createScene(host, { look = 'lite' } = {}) {
     p.x += ax; p.z += az; return [ax, az];
   }
 
-  const st = { lamps: [], screens: [], pieces: [], meshes: [], doors: [], labels: [], byType: new Map(), marks: [], hot: new Set(), flows: [], glows: [], vac: null };
+  const st = { lamps: [], screens: [], pieces: [], meshes: [], doors: [], labels: [], byType: new Map(), marks: [], hot: new Set(), flows: [], glows: [], curtains: [], sash: null, vac: null };
   // run: 가전별 동작 정도(0~1, 자동화가 바꾼다), vac: 로봇청소기 'clean'(거실 청소) | 'home'(스테이션 복귀)
-  const fx = { lights: 0.6, tv: false, mood: 1, door: false, run: {}, vac: 'clean' }, cur = { lights: 0.6, tv: 0, mood: 1, run: {} };
+  const fx = { lights: 0.6, tv: false, mood: 1, door: false, curtain: 0, window: 0, run: {}, vac: 'clean' }, cur = { lights: 0.6, tv: 0, mood: 1, curtain: 0, window: 0, push: 0, run: {} };
   let entry = null, isoYaw = 0.5, size = 10, ext = { dx: 10, dz: 8 }, center = { x: 0, z: 0 };
 
   // 카메라: 목표 값(yawT·pitchT·distT)을 정해 두면 매 장면 부드럽게 따라간다
@@ -544,7 +550,7 @@ export function createScene(host, { look = 'lite' } = {}) {
       if (n.material && (n.userData.own || n.material.userData.own)) { n.material.map?.dispose(); n.material.dispose(); }
     });
     house.clear(); labelLayer.replaceChildren();
-    Object.assign(st, { lamps: [], screens: [], pieces: [], meshes: [], doors: [], labels: [], byType: new Map(), marks: [], hot: new Set(), flows: [], glows: [], vac: null });
+    Object.assign(st, { lamps: [], screens: [], pieces: [], meshes: [], doors: [], labels: [], byType: new Map(), marks: [], hot: new Set(), flows: [], glows: [], curtains: [], sash: null, vac: null });
   }
   // 벽·창·문 조각: 조각마다 재질을 따로 두어 캐릭터를 가릴 때 그 조각만 투명하게 한다
   function piece(o, cx, cz) {
@@ -563,7 +569,7 @@ export function createScene(host, { look = 'lite' } = {}) {
     st.pieces.push(p); return p;
   }
 
-  // 전동 커튼: 창 안쪽에 양쪽 두 폭 주름 커튼 + 커튼 박스. 벽(흰색)과 구분되게 노란빛 베이지. 지금은 열린 상태(양 끝에 모임)
+  // 전동 커튼: 창 안쪽에 양쪽 두 폭 주름 커튼 + 커튼 박스. 벽(흰색)과 구분되게 노란빛 베이지. 열림(양 끝에 모임, scale.x 0.2) ~ 닫힘(1)은 fx.curtain이 정한다
   let foldTex = null;
   function curtain(gp, len, px, pz) {
     if (!foldTex) {
@@ -580,13 +586,15 @@ export function createScene(host, { look = 'lite' } = {}) {
       const geo = new THREE.PlaneGeometry(half, h, folds * 4, 1), p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) / half + 0.5) * folds * PI * 2) * 0.035);
       geo.computeVertexNormals(); geo.translate(-sd * half / 2, h / 2 + 0.03, 0);
-      const pv = new THREE.Group(); pv.position.x = sd * half; pv.scale.x = open; g.add(pv);
+      const pv = new THREE.Group(); pv.position.x = sd * half; pv.scale.x = open; g.add(pv); st.curtains.push(pv);
       const m = new THREE.Mesh(geo, cm); pv.add(m);
       box(half, 0.03, 0.012, -sd * half / 2, 0.045, 0, mat('#c9b88f', { roughness: 0.8 }), pv, false);   // 밑단
     }
     rbox(len + 0.16, 0.1, 0.15, 0, H - 0.07, -0.005, mat('#cfc9bd', { roughness: 0.6 }), g, 0.03, 0.015);   // 커튼 박스
     piece(g, px, pz);
   }
+  // 창이 발코니 방의 바깥 벽(창 방향과 같은 쪽 가장자리)에 있으면 발코니 창이다. 거실 창은 발코니의 안쪽 가장자리에 있어 해당되지 않는다
+  const onBalcony = (gp, rooms) => rooms.some(r => r.type === 'balcony' && windowOnRoom(gp, r));
   function build(plan, walls, items, opts = {}) {
     disposeAll(); renderer.shadowMap.needsUpdate = true;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -630,6 +638,9 @@ export function createScene(host, { look = 'lite' } = {}) {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.004, 0.012, d + 0.004), capM); cap.position.y = H + 0.006; g.add(cap);
       piece(g, g.position.x, g.position.z);
     }
+    // 거실에서 가장 넓은 창 하나는 한 짝이 옆으로 밀려 열린다(창문 열림 절전 자동화)
+    const livR = plan.rooms.filter(r => r.type === 'living').sort((p, q) => q.w * q.h - p.w * p.h)[0];
+    const slider = livR && walls.gaps.filter(g => g.type === 'window' && windowOnRoom(g, livR)).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
     for (const gp of walls.gaps) {
       const len = gp.b - gp.a, mid = (gp.a + gp.b) / 2;
       const px = gp.axis === 'h' ? mid : gp.pos, pz = gp.axis === 'h' ? gp.pos : mid;
@@ -643,13 +654,22 @@ export function createScene(host, { look = 'lite' } = {}) {
       if (gp.type === 'window') {
         const g = new THREE.Group(); g.position.set(px, 0, pz); if (gp.axis === 'v') g.rotation.y = PI / 2; house.add(g);
         const glass = new THREE.MeshStandardMaterial({ color: 0xcfe6f3, transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0.1 });
-        box(len, DOOR_H, 0.012, 0, DOOR_H / 2, 0, glass, g, false);
         const fr = mat('#3a3d42', { roughness: 0.4, metalness: 0.3 });
+        if (gp === slider) {   // 왼쪽 반은 고정 유리, 오른쪽 반은 안쪽 레일 위를 미는 한 짝
+          box(len / 2, DOOR_H, 0.012, -len / 4, DOOR_H / 2, 0, glass, g, false);
+          const sg = new THREE.Group(); sg.position.z = 0.06; g.add(sg);
+          const sw = len / 2;
+          box(sw, DOOR_H - 0.1, 0.012, sw / 2, DOOR_H / 2, 0, glass, sg, false);
+          box(sw, 0.05, 0.04, sw / 2, 0.05, 0, fr, sg); box(sw, 0.05, 0.04, sw / 2, DOOR_H - 0.05, 0, fr, sg);
+          for (const x of [0.025, sw - 0.025]) box(0.05, DOOR_H - 0.05, 0.04, x, DOOR_H / 2, 0, fr, sg);
+          box(0.025, 0.16, 0.03, 0.06, 1.0, 0.02, mat('#b9bcc0', { roughness: 0.3, metalness: 0.6 }), sg, false);   // 손잡이
+          st.sash = { g: sg, travel: sw - 0.05 };
+        } else box(len, DOOR_H, 0.012, 0, DOOR_H / 2, 0, glass, g, false);
         box(len, 0.05, 0.07, 0, 0.025, 0, fr, g); box(len, 0.05, 0.07, 0, DOOR_H - 0.025, 0, fr, g);
         const n = Math.max(1, Math.round(len / 1.4));
         for (let i = 0; i <= n; i++) box(0.045, DOOR_H, 0.07, -len / 2 + (len * i) / n, DOOR_H / 2, 0, fr, g);
         piece(g, px, pz);
-        curtain(gp, len, px, pz);
+        if (!onBalcony(gp, plan.rooms)) curtain(gp, len, px, pz);   // 발코니 창에는 커튼을 달지 않는다
       }
       if (gp.type === 'door') {   // 방문: 닫혀 있다가 캐릭터가 다가가면 열린다
         const n = NRM[gp.side] || [0, 1];
@@ -698,7 +718,11 @@ export function createScene(host, { look = 'lite' } = {}) {
       if (showLabel) {
         const iot = c.kind !== 'appl';
         const lift = { hub: 0.32, airsensor: 0.2, switch: 0.3, temphumid: 0.2, plug: 0.2 }[it.type] || 0.22;   // 가까이 붙은 이름표가 겹치지 않게
-        const el = labelEl(c.name, iot ? '#ffffff' : '#111111', iot ? (c.kind === 'hub' ? 'rgba(165,0,52,0.96)' : 'rgba(28,28,28,0.94)') : undefined);
+        const el = c.kind === 'hub' ? labelEl(c.name, '#ffffff', 'rgba(165,0,52,0.96)') : iot ? labelEl(c.name, '#12384d', 'rgba(204,234,250,0.97)') : labelEl(c.name, '#274712', 'rgba(220,243,190,0.97)');   // 가전=연두, IoT=하늘, 허브=붉은색
+        el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${c.name} 설명 보기`);   // 누르거나 Tab·Enter로 제품 카드를 연다
+        const open = () => { if (onLabel) onLabel(it.type, el); };
+        el.addEventListener('click', open);
+        el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
         labelLayer.append(el);
         st.labels.push({ el, at: new THREE.Vector3(it.x, (c.y0 || 0) + (TOP[it.type] || 1) + lift, it.y), type: it.type, x: it.x, z: it.y, shown: null });
       }
@@ -834,7 +858,10 @@ export function createScene(host, { look = 'lite' } = {}) {
       const e = pose.k * pose.k * (3 - 2 * pose.k);
       pos.x = pose.from.x + (pose.to.x - pose.from.x) * e; pos.z = pose.from.z + (pose.to.z - pose.from.z) * e;
       hero.rotation.y = lerpA(hero.rotation.y, pose.face, Math.min(1, dt * 6));
-      if (pose.kind === 'lie') { ch.b.rotation.x = -PI / 2 * e; ch.b.position.y = 0.67 * e; }
+      if (pose.kind === 'push') {   // 창을 보고 서서, 창이 움직이는 동안 두 팔을 앞으로 뻗어 민다
+        cur.push += ((Math.abs(fx.window - cur.window) > 0.02 ? 1 : 0) - cur.push) * Math.min(1, dt * 6);
+        ch.aL.rotation.x = ch.aR.rotation.x = -(0.25 + 1.2 * cur.push) * e; ch.b.rotation.x = 0.08 * cur.push * e;
+      } else if (pose.kind === 'lie') { ch.b.rotation.x = -PI / 2 * e; ch.b.position.y = 0.67 * e; }
       else { ch.lL.rotation.x = ch.lR.rotation.x = -1.5 * e; ch.aL.rotation.x = ch.aR.rotation.x = -0.55 * e; ch.b.position.y = -0.03 * e; }
     }
     if (marker.visible) { const s = 1 + Math.sin(t0 * 5) * 0.12; marker.scale.set(s, s, s); }
@@ -851,6 +878,8 @@ export function createScene(host, { look = 'lite' } = {}) {
     // ---- 조명 · TV · 밝기
     const k = Math.min(1, dt * 5);
     cur.lights += (fx.lights - cur.lights) * k; cur.tv += ((fx.tv ? 1 : 0) - cur.tv) * k; cur.mood += (fx.mood - cur.mood) * k;
+    if (Math.abs(fx.curtain - cur.curtain) > 1e-3) { cur.curtain += (fx.curtain - cur.curtain) * Math.min(1, dt * 1.6); for (const pv of st.curtains) pv.scale.x = 0.2 + 0.8 * cur.curtain; renderer.shadowMap.needsUpdate = true; }
+    if (st.sash && Math.abs(fx.window - cur.window) > 1e-3) { cur.window += (fx.window - cur.window) * Math.min(1, dt * 1.4); st.sash.g.position.x = -st.sash.travel * cur.window; renderer.shadowMap.needsUpdate = true; }
     for (const l of st.lamps) { l.glow.emissiveIntensity = cur.lights * 2.4; l.beamM.opacity = cur.lights * 0.034 * (1.5 - cur.mood * 0.6); if (l.pl) l.pl.intensity = cur.lights * 4.6 * (1.4 - cur.mood * 0.8); }
     for (const s of st.screens) s.color.setScalar(cur.tv);
     // ---- 가전 동작: 바람 띠는 흐르고, 조리 중 오븐 · 공기청정기 표시등은 빛난다
@@ -899,15 +928,20 @@ export function createScene(host, { look = 'lite' } = {}) {
       for (const m of p.mats) { m.opacity = m.userData.base * p.op; m.depthWrite = m.userData.base === 1 && p.op > 0.95; }
     }
     // ---- 이름표: 따라가기에서는 캐릭터 근처와 지금 동작하는 기기만, 현관 시점에서는 문 근처만
-    const pulse = 1.1 + Math.sin(t0 * 5) * 0.06;
     if (usePost) composer.render(); else renderer.render(scene, camera);
     const lw = host.clientWidth, lh = host.clientHeight;
-    const tagH = +(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2).toFixed(1);
+    const tagH = Math.round(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2);   // 정수 픽셀: 소수 높이는 글자 가장자리를 흐리게 한다
     if (tagH !== lastTagH) { labelLayer.style.setProperty('--lh', `${tagH}px`); lastTagH = tagH; for (const l of st.labels) l.w = 0; }
     const placed = [], gap = 3;
+    // 같은 종류(스위치처럼 방마다 하나씩 있는 기기)가 여러 개 강조되면 캐릭터에 가장 가까운 하나만 이름표를 보인다
+    const nearest = new Map();
+    for (const l of st.labels) if (st.hot.has(l.type)) {
+      const d = Math.hypot(l.x - pos.x, l.z - pos.z), b = nearest.get(l.type);
+      if (!b || d < b.d) nearest.set(l.type, { l, d });
+    }
     for (const l of st.labels) {
       const hot = st.hot.has(l.type);
-      let vis = st.hot.size ? hot
+      let vis = st.hot.size ? hot && nearest.get(l.type).l === l
         : mode === 'entry' ? Math.hypot(l.x - entry.x, l.z - entry.y) < 1.2
         : mode === 'follow' || l.type === 'switch' ? hot || Math.hypot(l.x - pos.x, l.z - pos.z) < 3.6 : true;
       // 이름표 자리는 집(house) 기준 좌표라, 집을 화면 가운데로 옮긴 변환을 거쳐 화면에 투영한다. 카메라 뒤면 숨긴다
@@ -915,7 +949,7 @@ export function createScene(host, { look = 'lite' } = {}) {
       if (vis !== l.shown) { l.el.style.display = vis ? '' : 'none'; l.shown = vis; }
       if (!vis) continue;
       if (!l.w) l.w = l.el.offsetWidth;   // 너비는 글자 크기가 바뀔 때만 다시 잰다
-      const s = hot ? pulse : 1, w = l.w * s + gap, h = tagH * s + gap;
+      const w = l.w + gap, h = tagH + gap;
       const x = (lblV.x + 1) / 2 * lw;
       let y = (1 - lblV.y) / 2 * lh;
       // 겹치면 위로 비켜 놓는다: 이미 놓인 이름표와 부딪히지 않을 때까지 한 칸씩 올린다
@@ -925,8 +959,9 @@ export function createScene(host, { look = 'lite' } = {}) {
         y = hit.y - (hit.h + h) / 2;
       }
       placed.push({ x, y, w, h });
-      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)${hot ? ` scale(${pulse.toFixed(3)})` : ''}`;
-      l.el.style.zIndex = hot ? 2 : 1;
+      // 위치는 정수 픽셀로 맞춘다(소수 위치·배율이면 글자가 뭉개진다). 강조는 배율 대신 CSS 테두리 맥박으로 한다
+      l.el.style.transform = `translate(${Math.round(x - l.w / 2)}px, ${Math.round(y - tagH / 2)}px)`;
+      if (hot !== l.hot) { l.hot = hot; l.el.classList.toggle('hot', hot); l.el.style.zIndex = hot ? 2 : 1; }
     }
   }
   renderer.setAnimationLoop(tick);
@@ -988,5 +1023,5 @@ export function createScene(host, { look = 'lite' } = {}) {
 
   // quality(): 지금 효과 상태(확인용). 버벅이면 ao → post 순으로 꺼지고 pr이 낮아진다. ms는 프레임 시간 평균
   const quality = () => ({ look, post: usePost, ao: !!(usePost && gtao && gtao.enabled), pr: +pr.toFixed(2), ms: Math.round(ema * 1000), fps: Math.round(1 / ema), run: Object.fromEntries(Object.entries(cur.run).map(([k, v]) => [k, +v.toFixed(2)])), flows: st.flows.filter(f => f.mesh.visible).length, vac: st.vac ? (st.vac.mode === 'home' && !st.vac.path.length ? 'docked' : st.vac.mode) : null });
-  return { build, setView, highlight, applyFx, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; } };
+  return { build, setView, highlight, applyFx, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; }, onLabel: f => { onLabel = f; } };
 }

@@ -1,11 +1,11 @@
 import { CATALOG, autoLayout, iotLayout } from './catalog.js';
 import { AUTOMATIONS } from './automations.js';
-import { createScene } from './scene3d.js';
+import { createScene, windowOnRoom } from './scene3d.js';
 import { buildNav } from './nav.js';
 
 // ---------- 공통 ----------
 // 3D 기본 상태: 가전은 쉬고, 로봇청소기는 거실을 돌며 청소한다
-const IDLE = { run: { aircon: 0, airconW: 0, purifier: 0, oven: 0 }, vac: 'clean' };
+const IDLE = { run: { aircon: 0, airconW: 0, purifier: 0, oven: 0 }, vac: 'clean', curtain: 0, window: 0 };
 const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?q=high(고화질), ?look=basic, ?fps(장 수 표시)
 // ?fps: 화면 오른쪽 위에 초당 장 수와 화질 상태를 띄운다(콘솔 없이 점검)
 function showFps() {
@@ -522,11 +522,19 @@ function spots() {
   s.kitchen = one('counter') ? from(one('counter'), 0, 0.8) : home;
   const ds = iot.find(i => i.type === 'doorsensor');
   s.window = ds ? from(ds, 0.6, 0.7) : home;
+  // 거실에서 가장 넓은 창 앞: 창쪽을 보고 서서 창을 민다(scene3d가 여는 창과 같은 창)
+  const lr = plan.rooms.filter(r => r.type === 'living').sort((p, q) => q.w * q.h - p.w * p.h)[0];
+  const wg = lr && walls3d.gaps.filter(g => g.type === 'window' && windowOnRoom(g, lr)).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
+  if (wg) {
+    const n = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[wg.side], m = (wg.a + wg.b) / 2;
+    const mx = wg.axis === 'h' ? m : wg.pos, my = wg.axis === 'h' ? wg.pos : m;
+    s.window = s.push = { x: mx + n[0] * 0.62, y: my + n[1] * 0.62, rot: Math.atan2(-n[0], -n[1]) * 180 / Math.PI };
+  }
   return s;
 }
 function show3D(withIot) {
-  $('three').hidden = false;
-  if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : QS.get('q') === 'high' ? 'lit' : 'lite' }); window.plannerQuality = scene.quality; if (QS.has('fps')) showFps(); }   // 콘솔 확인용
+  $('three').hidden = false; closeCard();
+  if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : QS.get('q') === 'high' ? 'lit' : 'lite' }); window.plannerQuality = scene.quality; if (QS.has('fps')) showFps(); scene.onLabel(openCard); }   // 콘솔 확인용
   scene.resize();
   const walls = walls3d = computeWalls(plan);
   // 카메라는 현관 바깥쪽에 둔다: 현관문 밖에서 시작하는 캐릭터와 현관문이 화면 앞쪽에 보인다.
@@ -544,6 +552,33 @@ function show3D(withIot) {
   const sp = spots(), e = entryOf(walls3d);
   scene.place(sp.outside.x, sp.outside.y, e ? Math.atan2(e.nx, e.ny) : undefined);
 }
+// ---------- 제품 카드: 3D 이름표를 누르면 그 제품의 특징과 기능을 보여 준다 ----------
+let cardType = null, cardFrom = null;
+const won2 = n => n.toLocaleString('ko-KR') + '원';
+function openCard(type, from) {
+  const c = CATALOG[type]; if (!c || !c.about) return;
+  cardType = type; cardFrom = from || null;
+  const label = { appl: '가전', iot: 'IoT 기기', hub: '허브' }[c.kind] || '';
+  $('pMeta').innerHTML = `<span class="pcat ${c.kind}">${label}</span>${c.model ? c.model : ''}`;
+  $('pName').textContent = c.name; $('pAbout').textContent = c.about;
+  $('pPoints').innerHTML = c.points.map(p => `<li>${p}</li>`).join('');
+  const used = AUTOMATIONS.filter(a => a.steps.some(s => (s.dev || []).includes(type))).map(a => a.name);
+  const rows = [];
+  if (c.price) rows.push(['가격', won2(c.price)]);
+  if (used.length) rows.push(['쓰이는 자동화', used.join(' · ')]);
+  $('pRows').innerHTML = rows.map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join(''); $('pRows').hidden = !rows.length;
+  $('pNote').textContent = c.kind === 'appl' ? '가전은 모델마다 지원하는 기능이 다를 수 있습니다. 위 내용은 일반적인 특징입니다.' : ''; $('pNote').hidden = c.kind !== 'appl';
+  $('pcard').hidden = false; $('pcard').scrollTop = 0;
+  $('pClose').focus({ preventScroll: true });
+}
+function closeCard(restore) {
+  if (!cardType) return;
+  cardType = null; $('pcard').hidden = true;
+  if (restore && cardFrom && cardFrom.isConnected && cardFrom.style.display !== 'none') cardFrom.focus({ preventScroll: true });
+  cardFrom = null;
+}
+$('pClose').addEventListener('click', () => closeCard(true));
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && cardType) { e.preventDefault(); closeCard(true); } });
 function setView(kind, o) {
   for (const x of $('viewTools').children) x.classList.toggle('on', x.dataset.view === kind);
   scene.setView(kind, o);
@@ -659,7 +694,7 @@ const NEXT = { 2: '3D로 보기 →', 3: '자동화 제안 받기 →', 4: '내 
 const FOOT = {
   2: '도면이 실제 집과 맞으면 다음으로 넘어가세요.',
   3: '가구와 가전은 일반적인 배치로 먼저 놓았습니다. 고치려면 이전 단계로 돌아가세요.',
-  4: '검은색·붉은색 이름표가 새로 제안하는 제품입니다. 모두 LGE.com에서 판매 중인 품목입니다.',
+  4: '하늘색·붉은색 이름표가 새로 제안하는 제품입니다. 모두 LGE.com에서 판매 중인 품목입니다.',
   5: '',
 };
 const HINT3D = '바닥을 누르면 캐릭터가 걸어갑니다 (방향키도 가능) · 끌기: 회전 · Ctrl+끌기: 화면 이동 · 휠: 확대';
@@ -680,6 +715,7 @@ function go(n) {
     b.disabled = s > maxStep && s !== n;
     if (s === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   }
+  if (n !== 3 && n !== 4) closeCard();
   if (n === 2) { tool = 'select'; fitView(); draw2D(); }
   if (n === 3) {
     show3D(false); scene.applyFx({ mood: 1, lights: 0, tv: false, door: false, ...IDLE }); scene.highlight([]);

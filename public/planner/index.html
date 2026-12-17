@@ -63,9 +63,31 @@
   #plan { flex: 1 1 0; min-height: 0; width: 100%; touch-action: none; user-select: none; background: var(--soft); }
   #three { position: absolute; inset: 0; } #three canvas { display: block; }
   /* 3D 이름표: 화면 글자로 띄워 3D 해상도와 상관없이 선명하게 (--lh는 scene3d.js가 화면 높이에 맞춰 정한다) */
-  .tag3dLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+  .tag3dLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }   /* 이름표만 눌린다. 나머지 자리는 아래 3D 화면이 받는다 */
   .tag3d { position: absolute; left: 0; top: 0; height: var(--lh, 26px); line-height: var(--lh, 26px); padding: 0 calc(var(--lh, 26px) * 0.31);
-    border-radius: 999px; font-size: calc(var(--lh, 26px) * 0.62); font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; will-change: transform; }
+    border-radius: 999px; font-size: calc(var(--lh, 26px) * 0.62); font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; will-change: transform;
+    pointer-events: auto; cursor: pointer; -webkit-font-smoothing: antialiased; }
+  .tag3d:hover { filter: brightness(0.96); }
+  .tag3d:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .tag3d.hot { animation: tagPulse 1.2s ease-in-out infinite; }   /* 강조: 글자를 키우지 않고 테두리만 맥박처럼 */
+  @keyframes tagPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(228, 0, 63, 0.55); } 50% { box-shadow: 0 0 0 5px rgba(228, 0, 63, 0); } }
+  /* 제품 카드: 이름표를 누르면 3D 화면 오른쪽 위에 뜬다 */
+  .pcard { position: absolute; right: 12px; top: 12px; z-index: 3; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 32px rgba(0,0,0,.16); }
+  .pcard[hidden] { display: none; }
+  .pcard .px { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(29,29,31,.85); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .pcard .px:hover { background: #1d1d1f; }
+  .pcard .px svg { width: 16px; height: 16px; }
+  .pbody { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .pmeta { display: flex; align-items: center; gap: 6px; padding-right: 40px; font-size: 12px; color: var(--accent); font-weight: 600; }
+  .pcat { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 999px; padding: 1px 8px; }
+  .pcat.appl { background: #5f8a2e; } .pcat.iot { background: #2f7ea8; } .pcat.hub { background: var(--hub); }
+  .pcard h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
+  .pcard .about { margin: 0; font-size: 13px; color: var(--ink); line-height: 1.55; }
+  .pcard ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; }
+  .pcard dl { margin: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .pcard dl div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; font-size: 13px; }
+  .pcard dt { color: var(--muted); } .pcard dd { margin: 0; }
+  .pcard .pnote { margin: 0; font-size: 12px; color: var(--muted); }
   .stage .tools { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2; }
   .stage #editTools { position: static; order: -1; flex: none; flex-wrap: wrap; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--line); }
   #editTools .grp { display: inline-flex; gap: 2px; padding: 3px; background: var(--soft); border-radius: 999px; }
@@ -249,6 +271,17 @@
     <div class="stage">
       <svg id="plan" role="img" aria-label="편집 가능한 2D 도면"></svg>
       <div id="three" hidden></div>
+      <div class="pcard" id="pcard" role="dialog" aria-labelledby="pName" hidden>
+        <button type="button" class="px" id="pClose" aria-label="제품 설명 닫기" title="닫기 (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
+        <div class="pbody">
+          <div class="pmeta" id="pMeta"></div>
+          <h3 id="pName"></h3>
+          <p class="about" id="pAbout"></p>
+          <ul id="pPoints"></ul>
+          <dl id="pRows"></dl>
+          <p class="pnote" id="pNote"></p>
+        </div>
+      </div>
       <div class="tools row" id="editTools" hidden>
         <span class="grp">
           <button class="btn on" data-tool="select" title="방·벽·가구를 고르고 끌기">선택</button>
