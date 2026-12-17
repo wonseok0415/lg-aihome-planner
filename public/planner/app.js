@@ -4,7 +4,14 @@ import { createScene } from './scene3d.js';
 import { buildNav } from './nav.js';
 
 // ---------- 공통 ----------
-const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?look=basic
+const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?q=high(고화질), ?look=basic, ?fps(장 수 표시)
+// ?fps: 화면 오른쪽 위에 초당 장 수와 화질 상태를 띄운다(콘솔 없이 점검)
+function showFps() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:8px;right:8px;z-index:99;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;font:12px/1.4 monospace;pointer-events:none';
+  document.body.append(d);
+  setInterval(() => { const q = scene.quality(); d.textContent = `${q.fps}fps ${q.ms}ms · ${q.look} · 후처리 ${q.post ? 'on' : 'off'} · 배율 ${q.pr}`; }, 500);
+}
 const ROOM_FILL = { living: '#efe2cb', bedroom: '#ecdcc2', bath: '#dfe4e5', balcony: '#ececea', entrance: '#dcd8cd', hall: '#efe2cb', storage: '#e6e2d6' };
 const ROOM_TYPES = { living: '거실·주방', bedroom: '침실', bath: '욕실', hall: '복도', entrance: '현관', balcony: '발코니', storage: '창고' };
 const OP_TYPES = { door: '문', window: '창', open: '트인 곳', entry: '현관문' };
@@ -517,7 +524,7 @@ function spots() {
 }
 function show3D(withIot) {
   $('three').hidden = false;
-  if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : 'lit' }); window.plannerQuality = scene.quality; }   // 콘솔 확인용
+  if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : QS.get('q') === 'high' ? 'lit' : 'lite' }); window.plannerQuality = scene.quality; if (QS.has('fps')) showFps(); }   // 콘솔 확인용
   scene.resize();
   const walls = walls3d = computeWalls(plan);
   // 카메라는 현관 바깥쪽에 둔다: 현관문 밖에서 시작하는 캐릭터와 현관문이 화면 앞쪽에 보인다.

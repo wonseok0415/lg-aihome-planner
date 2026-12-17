@@ -31,7 +31,7 @@
 - `node --check public/planner/*.js`로 문법 확인 후 브라우저에서 1→5단계를 직접 돌려 본다. 플래너 앱에는 자동 시험이 없다.
 - 고친 뒤에는 자동화 6개를 끝까지 재생해 콘솔 오류가 없는지 본다.
 - 빠른 확인은 `node serve.mjs`(http://localhost:5173, 플래너만), 배포와 같은 구성은 `bun dev`(http://localhost:3000 → `/planner/index.html`).
-- 주소 옵션: `?step=3`·`?step=4`는 샘플 도면으로 그 단계 3D를 바로 열고, `?look=basic`은 조명·후처리 이전 모습으로 그린다(전후 비교). 콘솔의 `plannerQuality()`는 후처리·모서리 그늘·해상도·프레임 시간(ms) 상태를 보여 준다.
+- 주소 옵션: `?step=3`·`?step=4`는 샘플 도면으로 그 단계 3D를 바로 연다. 3D 기본 화질은 가벼운 설정(그림자·후처리·안티앨리어싱 없음, 해상도 1배, 초당 30장)이고, `?q=high`는 그림자·모서리 그늘·SMAA를 켠 고화질, `?look=basic`은 조명·후처리 이전 모습(전후 비교)이다. `?fps`를 붙이면 화면 오른쪽 위에 초당 장 수와 화질 상태가 뜬다(콘솔의 `plannerQuality()`와 같은 값).
 - Claude 앱의 Browser 패널이 화면에 보이지 않으면 3D 애니메이션이 멈춘다. 그럴 때는 `agent-browser`(헤드리스 Chrome)로 자동화 재생과 프레임 수를 확인한다.
 - `main`에 올리기 전에 `bun run build`가 통과하는지 본다.
 

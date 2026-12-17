@@ -13,8 +13,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 // 3D 모습: 'lit'은 비교 화면에서 고른 C(모서리 그늘·따뜻한 햇빛·부드러운 그림자), 'basic'은 이전 모습(?look=basic으로 비교)
 // 햇빛·주변 빛·반사 세기는 장면 밝기(mood)에 따라 매 프레임 정해지므로 여기서 바꾸지 않는다
 const LOOKS = {
-  lit: { post: true, ao: 1.1, aoRadius: 0.6, exposure: 1.05, sunColor: new THREE.Color(0xffefdc).lerp(new THREE.Color(0xffd9b0), 0.6), shadowType: THREE.PCFShadowMap, shadowRadius: 5, shadowMap: 2048 },
-  basic: { post: false, ao: 0, aoRadius: 0.6, exposure: 0.95, sunColor: new THREE.Color(0xffefdc), shadowType: THREE.PCFSoftShadowMap, shadowRadius: 3, shadowMap: 1536 },
+  // lite(기본): 느린 PC용 가벼운 설정. 그림자 · 후처리 · 안티앨리어싱 없이 해상도 1배, 초당 30장
+  lite: { post: false, shadows: false, aa: false, ao: 0, aoRadius: 0.6, exposure: 1.05, sunColor: new THREE.Color(0xffefdc).lerp(new THREE.Color(0xffd9b0), 0.6), shadowType: THREE.PCFShadowMap, shadowRadius: 3, shadowMap: 1024 },
+  // lit(?q=high): 그림자 + 모서리 그늘 + SMAA. basic(?look=basic): 조명 · 후처리 이전 모습(비교용)
+  lit: { post: true, shadows: true, aa: false, ao: 1.1, aoRadius: 0.6, exposure: 1.05, sunColor: new THREE.Color(0xffefdc).lerp(new THREE.Color(0xffd9b0), 0.6), shadowType: THREE.PCFShadowMap, shadowRadius: 5, shadowMap: 2048 },
+  basic: { post: false, shadows: true, aa: true, ao: 0, aoRadius: 0.6, exposure: 0.95, sunColor: new THREE.Color(0xffefdc), shadowType: THREE.PCFSoftShadowMap, shadowRadius: 3, shadowMap: 1536 },
 };
 
 const PI = Math.PI;
@@ -388,13 +391,17 @@ function makeChar() {
 const lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 // ---------- 장면 ----------
-export function createScene(host, { look = 'lit' } = {}) {
-  const L = LOOKS[look] || LOOKS.lit;
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  let pr = Math.min(window.devicePixelRatio || 1, 1.5), slow = 0, fast = 0;   // 느리면 해상도를 낮춰 움직임을 부드럽게 유지
+export function createScene(host, { look = 'lite' } = {}) {
+  const L = LOOKS[look] || LOOKS.lite;
+  // lit은 계단 현상을 SMAA가 맡고, lite는 속도를 위해 끈다
+  const renderer = new THREE.WebGLRenderer({ antialias: L.aa, powerPreference: 'high-performance' });
+  // 해상도 배율은 1로 시작한다(고해상도 화면에서 1.5배면 그릴 점이 2.25배). 느리면 0.8까지 낮춘다
+  let pr = 1, slow = 0, fast = 0;
   renderer.setPixelRatio(pr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = L.exposure;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = L.shadowType;
+  renderer.shadowMap.enabled = L.shadows; renderer.shadowMap.type = L.shadowType;
+  // 그림자는 매 장 다시 그리지 않고, 장면을 지을 때와 문이 움직일 때만 다시 굽는다. 캐릭터는 발밑 가짜 그림자를 쓴다
+  renderer.shadowMap.autoUpdate = false;
   host.append(renderer.domElement);
   const canvas = renderer.domElement; canvas.style.touchAction = 'none';
   const labelLayer = document.createElement('div'); labelLayer.className = 'tag3dLayer'; labelLayer.setAttribute('aria-hidden', 'true');
@@ -427,8 +434,8 @@ export function createScene(host, { look = 'lit' } = {}) {
     else if (usePost) { usePost = false; drops.post++; }
     else if (pr > 0.8) setPR(Math.max(0.8, pr - 0.2));
   }
-  function stepUp(prMax) {
-    if (pr < prMax) setPR(Math.min(prMax, pr + 0.1));
+  function stepUp() {
+    if (pr < 1) setPR(Math.min(1, pr + 0.1));
     else if (composer && !usePost && drops.post < 2) usePost = true;
     else if (gtao && usePost && !gtao.enabled && drops.ao < 2) gtao.enabled = true;
   }
@@ -439,6 +446,13 @@ export function createScene(host, { look = 'lit' } = {}) {
   const world = new THREE.Group(); scene.add(world);
   const house = new THREE.Group(); world.add(house);
   const ch = makeChar(), hero = ch.g; world.add(hero);
+  hero.traverse(o => { o.castShadow = false; });
+  { // 발밑 가짜 그림자: 캐릭터는 움직여서 그림자를 굽지 않는다
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    blob.rotation.x = -PI / 2; blob.position.y = 0.012; hero.add(blob);
+  }
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.19, 36), new THREE.MeshBasicMaterial({ color: 0xa50034, transparent: true, opacity: 0.9, toneMapped: false, depthTest: false }));
   marker.rotation.x = -PI / 2; marker.position.y = 0.02; marker.visible = false; marker.renderOrder = 8; world.add(marker);
 
@@ -446,6 +460,7 @@ export function createScene(host, { look = 'lit' } = {}) {
   const walk = { path: [], done: null, phase: 0, mv: 0 };
   const keys = new Set();
   let nav = null, last = performance.now(), t0 = 0, onUserWalk = null;
+  const FRAME_MS = 1000 / 30; let lastDraw = 0;
   // 앉기·눕기: 서 있던 자리(from)에서 가구 위(to)로 옮겨 자세를 바꾼다. 다시 움직이면 일어난다
   let pose = null;
   function standUp() {
@@ -514,7 +529,7 @@ export function createScene(host, { look = 'lit' } = {}) {
   }
 
   function build(plan, walls, items, opts = {}) {
-    disposeAll();
+    disposeAll(); renderer.shadowMap.needsUpdate = true;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
     for (const r of plan.rooms) { x0 = Math.min(x0, r.x); z0 = Math.min(z0, r.y); x1 = Math.max(x1, r.x + r.w); z1 = Math.max(z1, r.y + r.h); }
     const slab = { dx: x1 - x0, dz: z1 - z0, x: (x0 + x1) / 2, z: (z0 + z1) / 2 };   // 집 바닥판은 방 범위만
@@ -678,16 +693,20 @@ export function createScene(host, { look = 'lit' } = {}) {
   function applyFx(f) { Object.assign(fx, f); }
 
   const ray = new THREE.Raycaster(), hits = new Set();
-  function tick() {
-    const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  function tick(nowArg) {
+    const now = nowArg ?? performance.now();
+    // ---- 초당 30장으로 묶는다: 남는 힘을 다 쓰지 않고 장 간격을 고르게 해서 끊김 없이 보이게 한다.
+    // -3ms 여유는 화면 갱신 간격이 조금 흔들려도 30장이 15장으로 떨어지지 않게 하기 위해서다
+    if (now - lastDraw < FRAME_MS - 3) return;
+    lastDraw = now;
+    const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
     if (!host.offsetParent) return;
-    // ---- 자동 품질: 프레임 시간 평균이 느리면 모서리 그늘 끄기 → 후처리 전체 끄기 → 해상도 낮추기 순으로 줄이고,
-    // 여유가 생기면 반대 순서로 되돌린다. 아주 느린 프레임(초당 5장 미만)도 센다. 1초 넘게 멈춘 건 창 전환으로 보고 건너뛴다
+    // ---- 자동 품질: 30장도 못 지키면(평균 45ms 넘음) 모서리 그늘 끄기 → 후처리 전체 끄기 → 해상도 낮추기 순으로 줄이고,
+    // 10초 넘게 여유가 있으면 반대 순서로 되돌린다. 1초 넘게 멈춘 건 창 전환으로 보고 건너뛴다
     if (raw < 1) {
       ema += (Math.min(raw, 0.5) - ema) * 0.1;
-      const prMax = Math.min(window.devicePixelRatio || 1, 1.5);
-      if (ema > 0.026) { fast = 0; if (++slow > 20) { stepDown(); slow = 0; } }
-      else if (ema < 0.019) { slow = 0; if (++fast > 600) { stepUp(prMax); fast = 0; } }
+      if (ema > 0.045) { fast = 0; if (++slow > 10) { stepDown(); slow = 0; } }
+      else if (ema < 0.037) { slow = 0; if (++fast > 300) { stepUp(); fast = 0; } }
     }
     t0 += dt;
     // ---- 캐릭터 이동: 키보드가 우선, 없으면 경로 따라가기
@@ -726,7 +745,8 @@ export function createScene(host, { look = 'lit' } = {}) {
       if (dd < 1.35) d.want = 1; else if (dd > 1.75) d.want = 0;
       const w = d.entry && fx.door ? 1 : d.want;
       d.k += (w - d.k) * Math.min(1, dt * 5);
-      const e = d.k * d.k * (3 - 2 * d.k); d.pv.rotation.y = d.closed + (d.open - d.closed) * e;
+      const e = d.k * d.k * (3 - 2 * d.k), ry = d.closed + (d.open - d.closed) * e;
+      if (Math.abs(ry - d.pv.rotation.y) > 1e-4) { d.pv.rotation.y = ry; renderer.shadowMap.needsUpdate = true; }
     }
     // ---- 조명 · TV · 밝기
     const k = Math.min(1, dt * 5);
@@ -861,6 +881,6 @@ export function createScene(host, { look = 'lit' } = {}) {
   window.addEventListener('blur', () => keys.clear());
 
   // quality(): 지금 효과 상태(확인용). 버벅이면 ao → post 순으로 꺼지고 pr이 낮아진다. ms는 프레임 시간 평균
-  const quality = () => ({ look, post: usePost, ao: !!(usePost && gtao && gtao.enabled), pr: +pr.toFixed(2), ms: Math.round(ema * 1000) });
+  const quality = () => ({ look, post: usePost, ao: !!(usePost && gtao && gtao.enabled), pr: +pr.toFixed(2), ms: Math.round(ema * 1000), fps: Math.round(1 / ema) });
   return { build, setView, highlight, applyFx, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; } };
 }
