@@ -414,13 +414,24 @@ export function createScene(host, { look = 'lit' } = {}) {
   sun.shadow.mapSize.set(L.shadowMap, L.shadowMap); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = L.shadowRadius; scene.add(sun);
   // 후처리: 장면 → 모서리 그늘(GTAO) → 계단 현상 줄이기(SMAA) → 색 출력. 'basic'이면 쓰지 않는다
-  let composer = null, gtao = null, aoDrops = 0;
+  let composer = null, gtao = null, usePost = L.post, ema = 1 / 60;
+  const drops = { ao: 0, post: 0 };   // 다시 켜면 또 느려져 깜박이지 않도록, 두 번 꺼진 단계는 다시 켜지 않는다
   if (L.post) {
     composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
-    gtao = new GTAOPass(scene, camera, 1, 1); gtao.blendIntensity = L.ao; gtao.updateGtaoMaterial({ radius: L.aoRadius }); composer.addPass(gtao);
+    gtao = new GTAOPass(scene, camera, 1, 1); gtao.blendIntensity = L.ao; gtao.updateGtaoMaterial({ radius: L.aoRadius, samples: 8 }); composer.addPass(gtao);
     composer.addPass(new SMAAPass(1, 1)); composer.addPass(new OutputPass());
   }
   const setPR = v => { pr = v; renderer.setPixelRatio(pr); if (composer) { composer.setPixelRatio(pr); composer.setSize(host.clientWidth, host.clientHeight); } };
+  function stepDown() {
+    if (gtao && gtao.enabled) { gtao.enabled = false; drops.ao++; }
+    else if (usePost) { usePost = false; drops.post++; }
+    else if (pr > 0.8) setPR(Math.max(0.8, pr - 0.2));
+  }
+  function stepUp(prMax) {
+    if (pr < prMax) setPR(Math.min(prMax, pr + 0.1));
+    else if (composer && !usePost && drops.post < 2) usePost = true;
+    else if (gtao && usePost && !gtao.enabled && drops.ao < 2) gtao.enabled = true;
+  }
   const groundM = new THREE.MeshStandardMaterial({ color: DAYG.clone(), roughness: 1 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundM); ground.rotation.x = -PI / 2; ground.position.y = -0.31; ground.receiveShadow = true; scene.add(ground);
 
@@ -670,12 +681,13 @@ export function createScene(host, { look = 'lit' } = {}) {
   function tick() {
     const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
     if (!host.offsetParent) return;
-    if (raw < 0.2) {
-      // 버벅이면 모서리 그늘을 먼저 끄고, 그래도 느리면 해상도를 낮춘다. 여유가 생기면 반대 순서로 되돌린다
+    // ---- 자동 품질: 프레임 시간 평균이 느리면 모서리 그늘 끄기 → 후처리 전체 끄기 → 해상도 낮추기 순으로 줄이고,
+    // 여유가 생기면 반대 순서로 되돌린다. 아주 느린 프레임(초당 5장 미만)도 센다. 1초 넘게 멈춘 건 창 전환으로 보고 건너뛴다
+    if (raw < 1) {
+      ema += (Math.min(raw, 0.5) - ema) * 0.1;
       const prMax = Math.min(window.devicePixelRatio || 1, 1.5);
-      // 그늘을 켜면 다시 느려지는 기기에서 켜졌다 꺼졌다 깜박이지 않도록, 두 번 꺼지면 다시 켜지 않는다
-      if (raw > 0.026) { fast = 0; if (++slow > 25) { if (gtao && gtao.enabled) { gtao.enabled = false; aoDrops++; } else if (pr > 0.8) setPR(Math.max(0.8, pr - 0.2)); slow = 0; } }
-      else if (raw < 0.019) { slow = 0; if (++fast > 600) { if (pr < prMax) setPR(Math.min(prMax, pr + 0.1)); else if (gtao && !gtao.enabled && aoDrops < 2) gtao.enabled = true; fast = 0; } }
+      if (ema > 0.026) { fast = 0; if (++slow > 20) { stepDown(); slow = 0; } }
+      else if (ema < 0.019) { slow = 0; if (++fast > 600) { stepUp(prMax); fast = 0; } }
     }
     t0 += dt;
     // ---- 캐릭터 이동: 키보드가 우선, 없으면 경로 따라가기
@@ -762,7 +774,7 @@ export function createScene(host, { look = 'lit' } = {}) {
     }
     // ---- 이름표: 따라가기에서는 캐릭터 근처와 지금 동작하는 기기만, 현관 시점에서는 문 근처만
     const pulse = 1.1 + Math.sin(t0 * 5) * 0.06;
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    if (usePost) composer.render(); else renderer.render(scene, camera);
     const lw = host.clientWidth, lh = host.clientHeight;
     const tagH = +(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2).toFixed(1);
     if (tagH !== lastTagH) { labelLayer.style.setProperty('--lh', `${tagH}px`); lastTagH = tagH; for (const l of st.labels) l.w = 0; }
@@ -848,7 +860,7 @@ export function createScene(host, { look = 'lit' } = {}) {
   window.addEventListener('keyup', e => { const k = KEY[e.code]; if (k) keys.delete(k); });
   window.addEventListener('blur', () => keys.clear());
 
-  // quality(): 지금 효과 상태(확인용). 버벅이면 ao가 먼저 꺼지고 pr이 낮아진다
-  const quality = () => ({ look, ao: !!(gtao && gtao.enabled), pr: +pr.toFixed(2) });
+  // quality(): 지금 효과 상태(확인용). 버벅이면 ao → post 순으로 꺼지고 pr이 낮아진다. ms는 프레임 시간 평균
+  const quality = () => ({ look, post: usePost, ao: !!(usePost && gtao && gtao.enabled), pr: +pr.toFixed(2), ms: Math.round(ema * 1000) });
   return { build, setView, highlight, applyFx, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; } };
 }
