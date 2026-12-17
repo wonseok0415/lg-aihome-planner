@@ -598,9 +598,8 @@ async function play(a) {
   const lis = () => document.querySelectorAll(`#autos [data-auto="${a.id}"] li`);
   scene.highlight([]);
   if (a.start && sp[a.start]) scene.place(sp[a.start].x, sp[a.start].y);
-  // 문밖에서 시작하는 장면은 집 바깥쪽에서 비스듬히 바라본다
-  const e = entryOf(walls3d);
-  setView('follow', a.start === 'outside' && e ? { yaw: Math.atan2(-e.nx + e.ny * 0.7, -e.ny - e.nx * 0.7) } : null);
+  // 캐릭터를 따라가지 않고 집 전체를 한 화면에 두어, 기기들이 어떻게 함께 동작하는지 한눈에 보이게 한다
+  setView('iso');
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
     if (s.pre) scene.applyFx(s.pre);
