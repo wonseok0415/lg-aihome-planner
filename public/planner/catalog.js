@@ -122,7 +122,6 @@ export function autoLayout(plan, gaps) {
     put('ctable', at(living, tvSide, tTv, sofaDist * 0.52));
     put('sofa', at(living, tvSide, tTv, sofaDist, 0, 180));
     const dir = tTv <= 0.5 ? 1 : -1;
-    put('robot', flush('robot', living, tvSide, tTv, dir * 1.75), '집 가운데인 거실 벽 쪽에 충전대를 두면 모든 방으로 가는 거리가 짧습니다.');
     put('purifier', flush('purifier', living, tvSide, tTv, dir * 2.55), '사람이 가장 오래 머무는 거실에서 벽을 등지고 공기를 순환시킵니다.');
     if (winSide) {
       // 창가 모서리: TV 벽과 창 벽이 만나는 곳
@@ -138,6 +137,8 @@ export function autoLayout(plan, gaps) {
     const kLen = lenOf(living, kitchenSide);
     const tK = 0.56;
     const cp = put('counter', flush('counter', living, kitchenSide, tK));
+    // 로봇청소기: 조리대 하부장에 넣은 빌트인(히든) 스테이션. 본체는 3D에서 거실을 돌며 청소한다
+    put('robot', flush('robot', living, kitchenSide, tK, -0.15), '조리대 하부장에 넣은 빌트인 스테이션입니다. 청소기는 평소 거실을 돌며 청소합니다.');
     put('oven', flush('counter', living, kitchenSide, tK, 0.88), '조리대 끝자리입니다. 요리 완료 알림과 환기가 여기서 이어집니다.');
     if (kLen > 3.6) put('fridge', flush('fridge', living, kitchenSide, tK, -(1.2 + 0.5 + 0.06)), '조리대 옆, 창에서 가장 먼 안쪽입니다. 직사광선이 닿지 않습니다.');
     if (depthOf(living, kitchenSide) > 5) put('dining', at(living, kitchenSide, 0.5, 2.2));

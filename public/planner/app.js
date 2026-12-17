@@ -4,6 +4,8 @@ import { createScene } from './scene3d.js';
 import { buildNav } from './nav.js';
 
 // ---------- 공통 ----------
+// 3D 기본 상태: 가전은 쉬고, 로봇청소기는 거실을 돌며 청소한다
+const IDLE = { run: { aircon: 0, airconW: 0, purifier: 0, oven: 0 }, vac: 'clean' };
 const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?q=high(고화질), ?look=basic, ?fps(장 수 표시)
 // ?fps: 화면 오른쪽 위에 초당 장 수와 화질 상태를 띄운다(콘솔 없이 점검)
 function showFps() {
@@ -680,11 +682,9 @@ function go(n) {
   }
   if (n === 2) { tool = 'select'; fitView(); draw2D(); }
   if (n === 3) {
-    show3D(false); scene.applyFx({ mood: 1, lights: 0, tv: false, door: false }); scene.highlight([]);
-    $('whyList').innerHTML = plan.items.filter(i => CATALOG[i.type].kind === 'appl' && i.reason)
-      .map(i => `<li><b>${CATALOG[i.type].name}</b><span>${i.reason}</span></li>`).join('') || '<li><span>직접 옮긴 가전만 있습니다.</span></li>';
+    show3D(false); scene.applyFx({ mood: 1, lights: 0, tv: false, door: false, ...IDLE }); scene.highlight([]);
   }
-  if (n === 4) { buildIot(); show3D(true); scene.applyFx({ mood: 1, lights: 0.6, tv: false, door: false }); scene.highlight([]); drawAutos(); }
+  if (n === 4) { buildIot(); show3D(true); scene.applyFx({ mood: 1, lights: 0.6, tv: false, door: false, ...IDLE }); scene.highlight([]); drawAutos(); }
   if (n === 5) { buildIot(); drawGuide(); }
   if (n === 3 || n === 4) setView('iso');
 }
