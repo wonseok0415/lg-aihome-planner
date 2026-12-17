@@ -134,6 +134,11 @@
   .auto ol { margin: 9px 0 0 25px; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.75; }
   .auto ol li.now { color: var(--accent); font-weight: 700; }
   .auto ol li.past { color: var(--ink); }
+  .wxBand { background: var(--soft); border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; }
+  .wxBand .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .wxBand select { font: inherit; font-weight: 700; border: 1.5px solid var(--line); border-radius: 8px; padding: 4px 8px; background: #fff; color: var(--ink); }
+  .wxBand small { display: block; margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .wxTag { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #2f6fb5; border-radius: 999px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
 
   /* 2D 도면 */
   #plan text { letter-spacing: 0; }   /* 아주 작은 글자에 자간을 주면 글자가 겹친다 */
@@ -323,6 +328,13 @@
 
       <div class="pad" id="p4" hidden>
         <h2>우리 집에 맞춘 자동화</h2>
+        <div class="wxBand" aria-live="polite">
+          <div class="row">
+            <label><span class="sr">우리 동네</span><select id="wxSido"></select></label>
+            <span id="wxText">날씨를 불러오는 중…</span>
+          </div>
+          <small id="wxNote"></small>
+        </div>
         <p>이 집 구조에 맞춰 자동화 6가지와 필요한 제품 위치를 정했습니다. 누르면 캐릭터가 집 안을 움직이며 자동화가 차례로 동작합니다.</p>
         <div id="autos"></div>
       </div>

@@ -2,6 +2,8 @@
 // steps: 3D에서 차례로 재생. dev=강조할 기기 종류, fx=화면 효과(run: 가전 동작 정도 0~1, vac: 로봇청소기 'clean'|'home', curtain: 전동 커튼 0=열림~1=닫힘, 3D 연출만 하고 제품 목록에는 없다, window: 거실 창 0=닫힘~1=열림)
 // start=캐릭터가 서 있는 곳, walk=그 단계 전에 캐릭터가 걸어갈 곳, pre=걷기 전에 먼저 줄 효과
 // guide: ThinQ 앱에서 따라 만드는 순서 (초안 — 앱 메뉴 이름은 실제 앱과 대조해 확인 필요)
+// 오늘 날씨에 따라 바뀌는 단계는 맨 아래 WEATHER에 있다(docs/specs/planner-weather-automation/)
+import { pmBad, hot, cold, rainy, tropical, EXAMPLES } from './weather.js';
 
 export const AUTOMATIONS = [
   {
@@ -110,3 +112,35 @@ export const AUTOMATIONS = [
     },
   },
 ];
+
+// 오늘 날씨가 바꾸는 단계. 단계 순서가 바뀌어도 맞도록 번호 대신 기기로 찾는다.
+// at=그 기기가 처음 나오는 단계의 문구를 바꾼다, before=그 기기가 처음 나오는 단계 앞에 step을 끼워 넣는다.
+// 바뀐 단계에는 wx: true가 붙어 화면에 "오늘 날씨" 표시가 나온다.
+const WEATHER = {
+  vent: [{ when: pmBad, at: 'hub', text: () => 'ThinQ ON이 "바깥 공기도 나빠서 창문은 닫고 공기청정기로 맑게 할게요"라고 안내' }],
+  window: [{ when: pmBad, at: 'hub', text: () => 'ThinQ ON이 "창이 열려 있어 냉방을 멈췄어요. 바깥 미세먼지가 나빠요, 짧게만 열어 주세요"라고 안내' }],
+  welcome: [
+    { when: hot, at: 'aircon', text: w => `바깥이 ${w.temp}도라 에어컨이 미리 시원하게 가동` },
+    { when: cold, at: 'aircon', text: w => `바깥이 ${w.temp}도라 에어컨이 따뜻하게 가동` },
+  ],
+  away: [{ when: rainy, before: 'switch', step: { dev: ['doorsensor'], text: 'ThinQ ON이 "비 소식이 있어요, 거실 창이 닫혀 있는지 확인했어요"라고 알림' } }],
+  sleep: [{ when: tropical, at: 'temphumid', text: () => '열대야라 에어컨이 꺼지지 않고 수면 냉방을 이어 가요' }],
+};
+
+// 오늘 날씨(w)에서 재생할 단계. w가 없으면(아직 불러오는 중) 원래 단계 그대로.
+export function stepsFor(a, w) {
+  const steps = a.steps.map(s => ({ ...s }));
+  const find = dev => steps.findIndex(s => (s.dev || []).includes(dev));
+  for (const r of WEATHER[a.id] || []) {
+    if (!r.when(w)) continue;
+    const i = find(r.step ? r.before : r.at);
+    if (i < 0) continue;
+    if (r.step) steps.splice(i, 0, { ...r.step, wx: true });
+    else steps[i] = { ...steps[i], text: r.text(w), wx: true };
+  }
+  return steps;
+}
+
+// 날씨 때문에 생길 수 있는 단계까지 모두 담은 단계(5단계 품목 계산용). 품목은 그날 날씨와 상관없이 같다.
+// '나쁜 날' 예시는 모든 날씨 조건에 해당한다(추운 날의 귀가 웰컴도 더운 날과 같은 기기를 쓴다).
+export const allStepsOf = a => stepsFor(a, EXAMPLES.bad);

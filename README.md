@@ -19,6 +19,15 @@
 
 빠른 확인용 서버는 `public/planner/`만 내보내며 설치가 필요 없습니다. 보는 동안 서버 창을 닫지 마세요.
 
+## 오늘 우리 동네 날씨(4단계)
+
+4단계 자동화는 고른 시·도의 오늘 날씨·미세먼지(기상청 단기예보, 에어코리아 대기오염정보)에 따라 몇 단계가 달라집니다.
+플래너는 Next.js 중계 주소(`/api/weather?sido=서울`)만 부르고, 공공데이터포털 인증키는 서버에만 둡니다(`docs/decisions/public-data-api.md`).
+
+- 키는 환경 변수 `DATA_GO_KR_SERVICE_KEY`(공공데이터포털 일반 인증키의 Decoding 값)에 넣습니다. 배포본은 Vercel 프로젝트 설정에, 로컬 `bun dev`는 `.env.local`에 둡니다. 키를 커밋하지 마세요.
+- 빠른 확인용 서버(`node serve.mjs` 등)에는 중계 주소가 없어서 항상 "예시 날씨"로 보입니다. 실제 날씨는 `bun dev`에서 보입니다.
+- 주소 옵션 `?weather=bad`(미세먼지 나쁨·비·31도·열대야)와 `?weather=good`(모두 좋음)은 실제 날씨 대신 예시 날씨로 엽니다. `?step=4`와 함께 쓸 수 있습니다.
+
 ## 인터넷 연결
 
 3D에 쓰는 three.js 0.170.0과 Pretendard 1.3.9 글꼴은 `public/planner/vendor/`에 들어 있어 인터넷 없이 동작합니다.
@@ -33,7 +42,8 @@ PC에 다른 글꼴(LG스마트체 등)이 설치돼 있어도 누구에게나 P
 | `index.html` | 화면 구조와 스타일(LG 레드 `#a50034`, 알약 버튼) |
 | `app.js` | 단계 이동, 2D 편집기, 자동화 재생, 루틴 고르기·구매 완료 창·앱 설정 가이드 |
 | `catalog.js` | 가구·가전·IoT 목록(크기·가격·모델명)과 기본 배치 규칙 |
-| `automations.js` | 자동화 6개의 단계·동선·앱 설정 안내문 |
+| `automations.js` | 자동화 6개의 단계·동선·앱 설정 안내문, 오늘 날씨에 따라 바뀌는 단계 |
+| `weather.js` | 4단계 날씨 띠: 중계 주소 호출, 예시 날씨, 날씨 조건 |
 | `scene3d.js` | 3D 장면: 벽·가구 모델, 캐릭터, 카메라, 문 열림, 조명 효과 |
 | `nav.js` | 캐릭터 길 찾기(0.1m 격자) |
 | `plan.json` | 샘플 도면(방·문·창) |
@@ -47,6 +57,7 @@ PC에 다른 글꼴(LG스마트체 등)이 설치돼 있어도 누구에게나 P
 |---|---|
 | `next.config.ts` | 첫 주소(`/`)를 `/planner/index.html`로 보내는 설정 |
 | `app/`, `components/`, `lib/` | 강의 템플릿의 Next.js 뼈대(새 화면을 만들 때 사용) |
+| `app/api/weather/route.ts`, `lib/weather.ts` | 4단계 날씨 중계(공공데이터포털 호출, 30분 저장)와 계산 |
 | `serve.mjs`, `serve.py`, `start.bat` | 빠른 확인용 서버(캐시 방지) |
 | `CLAUDE.md`, `AGENTS.md` | Claude와 이어서 작업할 때 읽히는 프로젝트 안내 |
 | `.claude/skills/` | 강의 템플릿의 Skill(`/define-product`, `/shape-idea`, `/implement` 등) |
