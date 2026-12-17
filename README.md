@@ -3,7 +3,7 @@
 [![Claude Hunt](https://img.shields.io/badge/Claude_Hunt-강의-000000)](https://www.claude-hunt.com)
 
 고객이 자기 집 도면으로 LG 가전·IoT 배치와 자동화를 미리 체험하는 웹 시제품(학습용 개인 프로젝트).
-5단계: 도면 올리기 → 도면 확인(2D 편집) → 3D로 보기 → 자동화 제안 → ThinQ 앱에 적용.
+4단계: 도면 올리기 → 도면 확인·3D 보기(왼쪽 2D 편집, 오른쪽 3D가 바로 반영) → 자동화 제안 → ThinQ 앱에 적용.
 
 [Claude Hunt](https://www.claude-hunt.com) 강의 템플릿(Next.js 16)으로 만든 저장소이며, `main`에 올리면 Vercel이 자동으로 배포합니다.
 

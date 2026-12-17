@@ -459,18 +459,27 @@ export function createScene(host, { look = 'lite' } = {}) {
   // ---- 날씨: 배경색·안개·햇빛 세기·비/눈. setWeather(null)이면 맑은 낮으로 되돌린다
   const DAY0 = DAY.clone(), DAYG0 = DAYG.clone(), GRAY = new THREE.Color('#9aa2ab'), GRAYG = new THREE.Color('#aaa9a5'), HAZE = new THREE.Color('#d2c4a8');
   let wxSun = 1, precip = null;
-  const DROPS = 900, BOX = 10;
+  const DROPS = 900;
+  // 비·눈은 집 지붕 밖에서만 내린다(집 안으로 떨어지면 어색하다). 집 바닥판 바깥 둘레에서 떨어질 자리를 고른다
+  function dropXZ() {
+    const hx = ext.dx / 2 + 0.7, hz = ext.dz / 2 + 0.7, bx = hx + 5, bz = hz + 5;
+    for (let k = 0; k < 20; k++) {
+      const x = (Math.random() * 2 - 1) * bx, z = (Math.random() * 2 - 1) * bz;
+      if (Math.abs(x) > hx || Math.abs(z) > hz) return [x, z];
+    }
+    return [bx, bz];
+  }
   function makePrecip(snow) {
     const n = snow ? 3 : 6, pos = new Float32Array(DROPS * n), vel = new Float32Array(DROPS);
     for (let i = 0; i < DROPS; i++) {
       vel[i] = snow ? 0.8 + Math.random() * 0.8 : 11 + Math.random() * 4;
-      const o = i * n, x = (Math.random() * 2 - 1) * BOX, y = Math.random() * 14, z = (Math.random() * 2 - 1) * BOX;
+      const o = i * n, [x, z] = dropXZ(), y = Math.random() * 14;
       pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
       if (!snow) { pos[o + 3] = x; pos[o + 4] = y + 0.55; pos[o + 5] = z; }
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const obj = snow ? new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, transparent: true, opacity: 0.85, depthWrite: false }))
-                     : new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x5f7a99, transparent: true, opacity: 0.8, depthWrite: false }));
+                     : new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x5f7a99, transparent: true, opacity: 0.5, depthWrite: false }));
     obj.frustumCulled = false; obj.renderOrder = 6; scene.add(obj);
     return { obj, pos, vel, snow, n };
   }
@@ -489,7 +498,7 @@ export function createScene(host, { look = 'lite' } = {}) {
     for (let i = 0; i < DROPS; i++) {
       const o = i * n; let y = pos[o + 1] - vel[i] * dt;
       if (snow) pos[o] += Math.sin(t0 + i) * dt * 0.25;
-      if (y < -0.3) { y += 14.3; pos[o] = (Math.random() * 2 - 1) * BOX; pos[o + 2] = (Math.random() * 2 - 1) * BOX; if (!snow) { pos[o + 3] = pos[o]; pos[o + 5] = pos[o + 2]; } }
+      if (y < -0.3) { y += 14.3; [pos[o], pos[o + 2]] = dropXZ(); if (!snow) { pos[o + 3] = pos[o]; pos[o + 5] = pos[o + 2]; } }
       pos[o + 1] = y; if (!snow) pos[o + 4] = y + 0.55;
     }
     precip.obj.geometry.attributes.position.needsUpdate = true;
