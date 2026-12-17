@@ -7,7 +7,7 @@ import { SIDOS, loadWeather, bandText, bandNote } from './weather.js';
 // ---------- 공통 ----------
 // 3D 기본 상태: 가전은 쉬고, 로봇청소기는 거실을 돌며 청소한다
 const IDLE = { run: { aircon: 0, airconW: 0, purifier: 0, oven: 0 }, vac: 'clean', curtain: 0, window: 0 };
-const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?q=high(고화질), ?look=basic, ?fps(장 수 표시), ?weather=bad|good(예시 날씨)
+const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=2|3(도면 확인·3D 보기)|4(자동화), ?q=high(고화질), ?look=basic, ?fps(장 수 표시), ?weather=bad|good(예시 날씨)
 // ?fps: 화면 오른쪽 위에 초당 장 수와 화질 상태를 띄운다(콘솔 없이 점검)
 function showFps() {
   const d = document.createElement('div');
@@ -302,10 +302,11 @@ function draw2D() {
     }
   }
   drawInspector();
+  sync3D();
   $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length;
   for (const b of document.querySelectorAll('#editTools [data-tool]')) b.classList.toggle('on', b.dataset.tool === tool);
   $('overlayBtn').classList.toggle('on', overlay.on);
-  $('hint').textContent = tool === 'door' ? '문을 낼 벽을 누르세요' : tool === 'window' ? '창을 낼 벽을 누르세요' : '벽을 끌면 맞닿은 방이 함께 바뀝니다 · 가구와 문·창도 끌어서 옮깁니다';
+  $('hint2d').textContent = tool === 'door' ? '문을 낼 벽을 누르세요' : tool === 'window' ? '창을 낼 벽을 누르세요' : '벽을 끌면 맞닿은 방이 함께 바뀝니다 · 가구와 문·창도 끌어서 옮깁니다';
 }
 
 function svgPoint(e) {
@@ -533,6 +534,23 @@ function spots() {
   }
   return s;
 }
+// 도면 확인 단계: 도면(방·문·창·가구)이 바뀌면 3D를 다시 짓는다. 선택만 바꾼 경우와 끌고 있는 중에는 건드리지 않는다
+let built3d = '', syncTimer = 0;
+function sync3D() {
+  if (step !== 2 || !scene) return;
+  clearTimeout(syncTimer);
+  if (drag) return;
+  if (shot() === built3d) return;
+  syncTimer = setTimeout(() => { if (step === 2 && !drag) enter3D(false); }, 150);
+}
+function enter3D(withIot) {
+  clearTimeout(syncTimer);
+  built3d = shot();
+  if (!plan.rooms.length) { $('three').hidden = true; return; }   // 방이 하나도 없으면 3D는 비워 둔다
+  show3D(withIot);
+  scene.applyFx({ mood: 1, lights: withIot ? 0.6 : 0, tv: false, door: false, ...IDLE }); scene.highlight([]);
+  setView('iso');
+}
 function show3D(withIot) {
   $('three').hidden = false; closeCard();
   if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : QS.get('q') === 'high' ? 'lit' : 'lite' }); window.plannerQuality = scene.quality; if (QS.has('fps')) showFps(); scene.onLabel(openCard); }   // 콘솔 확인용
@@ -632,17 +650,19 @@ $('autos').addEventListener('click', e => {
 
 // ---------- 오늘 우리 동네 날씨(4단계) ----------
 let wx = null, wxSido = '서울', wxSeq = 0;   // 고른 시·도는 이번 방문 동안만 기억한다
+let wxMode = ['good', 'bad'].includes(QS.get('weather')) ? QS.get('weather') : 'live';   // live=오늘 실제 날씨, good·bad=예시 날씨
 $('wxSido').innerHTML = SIDOS.map(s => `<option>${s}</option>`).join('');
 async function refreshWeather() {
   const my = ++wxSeq;
-  $('wxSido').value = wxSido; wx = null;
+  $('wxSido').value = wxSido; $('wxMode').value = wxMode; $('wxSido').disabled = wxMode !== 'live'; wx = null;   // 예시 날씨는 지역과 상관없다
   scene.setWeather(null);
   $('wxText').textContent = '날씨를 불러오는 중…'; $('wxNote').textContent = '';
-  const w = await loadWeather(wxSido, QS.get('weather'));
+  const w = await loadWeather(wxSido, wxMode === 'live' ? null : wxMode);
   if (my !== wxSeq) return;   // 그사이 시·도를 또 바꿨으면 늦게 온 결과는 버린다
   wx = w; scene.setWeather(w);
   $('wxText').textContent = bandText(w); $('wxNote').textContent = bandNote(w);
 }
+$('wxMode').addEventListener('change', e => { wxMode = e.target.value; refreshWeather(); });
 $('wxSido').addEventListener('change', e => { wxSido = e.target.value; refreshWeather(); });
 
 // ---------- 앱에 적용: 루틴 고르기 → 필요한 기기 → 구매하기 ----------
@@ -707,22 +727,25 @@ $('doneClose').addEventListener('click', () => $('done').close());
 $('doneRestart').addEventListener('click', () => { $('done').close(); maxStep = 1; go(1); });
 
 // ---------- 단계 이동 ----------
-const NEXT = { 2: '3D로 보기 →', 3: '자동화 제안 받기 →', 4: '내 ThinQ 앱에 적용하기 →', 5: '처음부터 다시' };
+// 단계 번호는 1·2·4·5를 쓴다(3은 예전의 "3D로 보기"로, 지금은 2단계와 한 화면이다. ?step=3 같은 옛 주소가 그대로 열리도록 번호를 비워 둔다)
+const NEXT = { 2: '자동화 제안 받기 →', 4: '내 ThinQ 앱에 적용하기 →', 5: '처음부터 다시' };
 const FOOT = {
-  2: '도면이 실제 집과 맞으면 다음으로 넘어가세요.',
-  3: '가구와 가전은 일반적인 배치로 먼저 놓았습니다. 고치려면 이전 단계로 돌아가세요.',
+  2: '왼쪽 도면을 고치면 3D에 바로 반영됩니다. 가구와 가전은 일반적인 배치로 먼저 놓았습니다. 실제 집과 맞으면 다음으로 넘어가세요.',
   4: '하늘색·붉은색 이름표가 새로 제안하는 제품입니다. 모두 LGE.com에서 판매 중인 품목입니다.',
   5: '',
 };
 const HINT3D = '바닥을 누르면 캐릭터가 걸어갑니다 (방향키도 가능) · 끌기: 회전 · Ctrl+끌기: 화면 이동 · 휠: 확대';
 function go(n) {
-  if (n >= 3 && (!plan || !plan.rooms.length)) { n = 2; }   // 방이 하나도 없으면 3D로 넘어가지 않는다
+  if (n === 3) n = 2;
+  if (n >= 4 && (!plan || !plan.rooms.length)) { n = 2; }   // 방이 하나도 없으면 자동화로 넘어가지 않는다
   stopPlay(); playing = null; $('caption').hidden = true;
   step = n; maxStep = Math.max(maxStep, n);
-  $('s1').hidden = n !== 1; $('work').hidden = !(n >= 2 && n <= 4); $('s5').hidden = n !== 5;
-  for (const p of [2, 3, 4]) $('p' + p).hidden = n !== p;
-  svg.style.display = n === 2 ? '' : 'none'; $('editTools').hidden = n !== 2;
-  $('three').hidden = !(n === 3 || n === 4); $('viewTools').hidden = $('three').hidden;
+  $('s1').hidden = n !== 1; $('work').hidden = !(n === 2 || n === 4); $('s5').hidden = n !== 5;
+  $('work').classList.toggle('dual', n === 2);
+  for (const p of [2, 4]) $('p' + p).hidden = n !== p;
+  $('stage2d').hidden = n !== 2;
+  $('three').hidden = !(n === 2 || n === 4); $('viewTools').hidden = $('three').hidden;
+  $('followBtn').hidden = n !== 4;   // 캐릭터 따라가기는 자동화를 재생할 때만 쓴다
   $('hint').textContent = HINT3D;
   document.querySelector('footer').hidden = n === 1;
   $('next').textContent = NEXT[n] || ''; $('footNote').textContent = FOOT[n] || '';
@@ -732,22 +755,19 @@ function go(n) {
     b.disabled = s > maxStep && s !== n;
     if (s === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   }
-  if (n !== 3 && n !== 4) closeCard();
-  if (n === 2) { tool = 'select'; fitView(); draw2D(); }
+  if (n !== 2 && n !== 4) closeCard();
+  if (n === 2) { tool = 'select'; fitView(); }
   if (n !== 4) { wxSeq++; if (scene) scene.setWeather(null); }   // 날씨 배경은 4단계에서만
-  if (n === 3) {
-    show3D(false); scene.applyFx({ mood: 1, lights: 0, tv: false, door: false, ...IDLE }); scene.highlight([]);
-  }
-  if (n === 4) { buildIot(); show3D(true); scene.applyFx({ mood: 1, lights: 0.6, tv: false, door: false, ...IDLE }); scene.highlight([]); drawAutos(); refreshWeather(); }
+  if (n === 2) { enter3D(false); draw2D(); }   // 3D를 먼저 만들어 두면 draw2D 안의 sync3D가 다시 짓지 않는다
+  if (n === 4) { buildIot(); enter3D(true); drawAutos(); refreshWeather(); }
   if (n === 5) { buildIot(); drawGuide(); }
-  if (n === 3 || n === 4) setView('iso');
 }
 document.querySelector('.stepper').addEventListener('click', e => {
   const b = e.target.closest('[data-step]'); if (!b || b.disabled) return;
   const n = +b.dataset.step; if (n >= 2 && !plan) return; go(n);
 });
-$('prev').addEventListener('click', () => go(Math.max(1, step - 1)));
-$('next').addEventListener('click', () => { if (step === 5) { maxStep = 1; go(1); } else go(step + 1); });
+$('prev').addEventListener('click', () => go(step === 4 ? 2 : Math.max(1, step - 1)));
+$('next').addEventListener('click', () => { if (step === 5) { maxStep = 1; go(1); } else go(step === 2 ? 4 : step + 1); });
 
 // ---------- 시작: 도면 읽기 ----------
 async function start(imgUrl, own) {
@@ -780,8 +800,8 @@ $('useSample').addEventListener('click', () => start('images/sample_plan.png', f
 $('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) start(URL.createObjectURL(f), true); });
 
 go(1);
-// 주소 옵션: ?step=3|4 는 샘플 도면으로 그 단계의 3D 화면을 바로 연다(전후 비교·확인용, ?look=basic과 함께 쓴다)
+// 주소 옵션: ?step=2|3|4 는 샘플 도면으로 그 단계 화면을 바로 연다(2·3은 같은 화면. 전후 비교·확인용, ?look=basic과 함께 쓴다)
 {
   const n = +QS.get('step');
-  if (n === 3 || n === 4) start('images/sample_plan.png', false).then(() => { $('busy').hidden = true; for (let s = 3; s <= n; s++) go(s); });
+  if (n >= 2 && n <= 4) start('images/sample_plan.png', false).then(() => { $('busy').hidden = true; if (n === 4) go(4); });
 }

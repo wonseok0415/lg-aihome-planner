@@ -35,12 +35,16 @@
   .stepper button:disabled { cursor: default; opacity: .55; }
 
   main { flex: 1; min-height: 0; padding: 18px 28px 14px; display: flex; }
-  .btn { font-size: 13.5px; font-weight: 500; padding: 8px 16px; border-radius: 999px; border: 1px solid #cfcdc8; background: #fff; color: var(--ink); transition: background .15s, border-color .15s, color .15s; }
-  .btn:hover { border-color: var(--ink); }
-  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
-  .btn.pri:hover { background: #8a002b; border-color: #8a002b; }
-  .btn.on, .btn.on:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+  /* 버튼은 위에서 빛을 받은 듯 입체감을 주고, 누르면 눌린 듯 들어간다 */
+  .btn { font-size: 13.5px; font-weight: 500; padding: 8px 16px; border-radius: 999px; border: 1px solid #c4c1ba; background: linear-gradient(#ffffff, #eeece8); color: var(--ink);
+    box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 2px 4px rgba(0,0,0,.14); transition: background .15s, border-color .15s, color .15s, box-shadow .1s, transform .1s; }
+  .btn:hover { border-color: var(--ink); box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 3px 7px rgba(0,0,0,.18); }
+  .btn:active { transform: translateY(1px); box-shadow: 0 1px 2px rgba(0,0,0,.2) inset; }
+  .btn.pri { background: linear-gradient(#c40040, #a50034); border-color: #8a002b; color: #fff; font-weight: 700; box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 2px 5px rgba(165,0,52,.35); }
+  .btn.pri:hover { background: linear-gradient(#a50034, #8a002b); border-color: #8a002b; }
+  .btn.on, .btn.on:hover { background: linear-gradient(#2c2c2c, #111111); border-color: var(--ink); color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 2px 4px rgba(0,0,0,.3); }
   .btn.big { font-size: 15px; padding: 13px 24px; }
+  .btn:disabled { cursor: default; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
   /* 1단계 */
@@ -59,9 +63,12 @@
 
   /* 2~4단계 */
   #work { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+  #work.dual { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 300px; }   /* 도면 확인 단계: 2D 도면 | 3D | 안내 */
   .stage { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; min-height: 420px; display: flex; flex-direction: column; }
   #plan { flex: 1 1 0; min-height: 0; width: 100%; touch-action: none; user-select: none; background: var(--soft); }
   #three { position: absolute; inset: 0; } #three canvas { display: block; }
+  /* 3D 화면에서 끌어도 이름표·안내 글자가 글자 선택(파란 칠)으로 잡히지 않게 한다 */
+  #stage3d { -webkit-user-select: none; user-select: none; }
   /* 3D 이름표: 화면 글자로 띄워 3D 해상도와 상관없이 선명하게 (--lh는 scene3d.js가 화면 높이에 맞춰 정한다) */
   .tag3dLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }   /* 이름표만 눌린다. 나머지 자리는 아래 3D 화면이 받는다 */
   .tag3d { position: absolute; left: 0; top: 0; height: var(--lh, 26px); line-height: var(--lh, 26px); padding: 0 calc(var(--lh, 26px) * 0.31);
@@ -91,14 +98,12 @@
   .stage .tools { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2; }
   .stage #editTools { position: static; order: -1; flex: none; flex-wrap: wrap; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--line); }
   #editTools .grp { display: inline-flex; gap: 2px; padding: 3px; background: var(--soft); border-radius: 999px; }
-  #editTools .btn { border-color: transparent; background: none; padding: 6px 13px; font-size: 13px; }
-  #editTools .btn:hover { background: #ebe9e5; }
-  #editTools .btn.on, #editTools .btn.on:hover { background: var(--ink); color: #fff; }
-  #editTools .btn:disabled { opacity: .35; cursor: default; background: none; }
+  #editTools .btn { padding: 6px 13px; font-size: 13px; }
+  #editTools .btn:disabled { color: #6b6862; background: #e9e7e3; border-color: #d6d3cd; box-shadow: none; cursor: default; transform: none; }   /* 못 누르는 버튼도 글자가 또렷하게 읽힌다 */
   #editTools select.btn { max-width: 150px; }
   .mu { color: var(--muted); }
   .insp select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid #cfcdc8; border-radius: 8px; background: #fff; }
-  .stage .hint { position: absolute; left: 12px; bottom: 10px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.9); padding: 5px 12px; border-radius: 999px; pointer-events: none; z-index: 2; }
+  .stage .hint { position: absolute; left: 12px; bottom: 10px; max-width: calc(100% - 24px); font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.9); padding: 5px 12px; border-radius: 999px; pointer-events: none; z-index: 2; }
   .caption { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 3; background: rgba(17,17,17,.92); color: #fff; padding: 11px 22px; border-radius: 999px; font-size: 14px; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
   .caption b { color: #ff8aa5; margin-right: 10px; font-weight: 700; }
   #busy { position: absolute; inset: 0; z-index: 5; background: rgba(248,247,245,.95); display: grid; place-items: center; text-align: center; font-size: 15px; }
@@ -136,6 +141,7 @@
   .auto ol li.past { color: var(--ink); }
   .wxBand { background: var(--soft); border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; }
   .wxBand .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .wxBand select:disabled { opacity: .5; cursor: default; }
   .wxBand select { font: inherit; font-weight: 700; border: 1.5px solid var(--line); border-radius: 8px; padding: 4px 8px; background: #fff; color: var(--ink); }
   .wxBand small { display: block; margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
   .wxTag { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #2f6fb5; border-radius: 999px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
@@ -215,10 +221,14 @@
   footer { padding: 0 28px 16px; display: flex; align-items: center; gap: 12px; }
   footer .sp { flex: 1; text-align: center; font-size: 12.5px; color: var(--muted); }
 
+  @media (max-width: 1360px) {
+    #work.dual { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    #work.dual aside { grid-column: 1 / -1; }
+  }
   @media (max-width: 980px) {
     body { height: auto; min-height: 100%; }
     main { display: block; }
-    #work, #s5 { grid-template-columns: 1fr; }
+    #work, #work.dual, #s5 { grid-template-columns: 1fr; }
     .stage { height: 62vh; }
     .start { grid-template-columns: 1fr; }
     #s1 { padding: 32px 20px 24px; } #s1 h2 { font-size: 26px; } #s1 > p br { display: none; }
@@ -241,10 +251,9 @@
   <h1><img src="images/lg_logo.svg" alt="LG" width="30" height="30"><span><b>LG</b> AI홈 플래너</span></h1>
   <nav class="stepper" aria-label="진행 단계">
     <button data-step="1"><i>1</i><span>도면 올리기</span></button>
-    <button data-step="2"><i>2</i><span>도면 확인</span></button>
-    <button data-step="3"><i>3</i><span>3D로 보기</span></button>
-    <button data-step="4"><i>4</i><span>자동화 제안</span></button>
-    <button data-step="5"><i>5</i><span>앱에 적용</span></button>
+    <button data-step="2"><i>2</i><span>도면 확인·3D 보기</span></button>
+    <button data-step="4"><i>3</i><span>자동화 제안</span></button>
+    <button data-step="5"><i>4</i><span>앱에 적용</span></button>
   </nav>
 </header>
 
@@ -273,21 +282,8 @@
 
   <!-- 2~4 -->
   <div id="work" hidden>
-    <div class="stage">
-      <svg id="plan" role="img" aria-label="편집 가능한 2D 도면"></svg>
-      <div id="three" hidden></div>
-      <div class="pcard" id="pcard" role="dialog" aria-labelledby="pName" hidden>
-        <button type="button" class="px" id="pClose" aria-label="제품 설명 닫기" title="닫기 (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
-        <div class="pbody">
-          <div class="pmeta" id="pMeta"></div>
-          <h3 id="pName"></h3>
-          <p class="about" id="pAbout"></p>
-          <ul id="pPoints"></ul>
-          <dl id="pRows"></dl>
-          <p class="pnote" id="pNote"></p>
-        </div>
-      </div>
-      <div class="tools row" id="editTools" hidden>
+    <div class="stage" id="stage2d">
+      <div class="tools row" id="editTools">
         <span class="grp">
           <button class="btn on" data-tool="select" title="방·벽·가구를 고르고 끌기">선택</button>
           <button class="btn" data-tool="door" title="누른 벽에 문을 냅니다">＋ 문</button>
@@ -306,30 +302,45 @@
           <button class="btn" id="relayout" title="가구·가전을 처음 제안한 배치로">기본 배치로</button>
         </span>
       </div>
+      <svg id="plan" role="img" aria-label="편집 가능한 2D 도면"></svg>
+      <div class="hint" id="hint2d"></div>
+      <div id="busy" hidden><div><div class="spin"></div><div id="busyText"></div><span id="busySub"></span></div></div>
+    </div>
+
+    <div class="stage" id="stage3d">
+      <div id="three" hidden></div>
+      <div class="pcard" id="pcard" role="dialog" aria-labelledby="pName" hidden>
+        <button type="button" class="px" id="pClose" aria-label="제품 설명 닫기" title="닫기 (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
+        <div class="pbody">
+          <div class="pmeta" id="pMeta"></div>
+          <h3 id="pName"></h3>
+          <p class="about" id="pAbout"></p>
+          <ul id="pPoints"></ul>
+          <dl id="pRows"></dl>
+          <p class="pnote" id="pNote"></p>
+        </div>
+      </div>
       <div class="tools row" id="viewTools" hidden>
         <button class="btn on" data-view="iso">전체</button>
-        <button class="btn" data-view="follow">캐릭터 따라가기</button>
+        <button class="btn" id="followBtn" data-view="follow">캐릭터 따라가기</button>
       </div>
       <div class="hint" id="hint"></div>
       <div class="caption" id="caption" hidden></div>
-      <div id="busy" hidden><div><div class="spin"></div><div id="busyText"></div><span id="busySub"></span></div></div>
     </div>
 
     <aside>
       <div class="pad" id="p2">
         <h2>선택한 항목</h2>
         <div class="insp" id="insp"></div>
-      </div>
-
-      <div class="pad" id="p3" hidden>
-        <h2>3D로 본 우리 집</h2>
-        <p>도면이 그대로 3D가 되었습니다. <b>바닥을 누르면 캐릭터가 그곳으로 걸어갑니다.</b> 화면을 끌면 돌려 볼 수 있습니다.</p>
+        <h3>3D로 본 우리 집</h3>
+        <p>도면을 고치면 3D에 바로 반영됩니다. <b>3D 바닥을 누르면 캐릭터가 그곳으로 걸어갑니다.</b> 화면을 끌면 돌려 볼 수 있습니다.</p>
       </div>
 
       <div class="pad" id="p4" hidden>
         <h2>우리 집에 맞춘 자동화</h2>
         <div class="wxBand" aria-live="polite">
           <div class="row">
+            <label><span class="sr">날씨 종류</span><select id="wxMode"><option value="live">오늘 날씨</option><option value="good">맑은 날</option><option value="bad">궂은 날</option></select></label>
             <label><span class="sr">우리 동네</span><select id="wxSido"></select></label>
             <span id="wxText">날씨를 불러오는 중…</span>
           </div>
