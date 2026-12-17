@@ -1,12 +1,13 @@
 import { CATALOG, autoLayout, iotLayout } from './catalog.js';
-import { AUTOMATIONS } from './automations.js';
+import { AUTOMATIONS, stepsFor, allStepsOf } from './automations.js';
 import { createScene, windowOnRoom } from './scene3d.js';
 import { buildNav } from './nav.js';
+import { SIDOS, loadWeather, bandText, bandNote } from './weather.js';
 
 // ---------- 공통 ----------
 // 3D 기본 상태: 가전은 쉬고, 로봇청소기는 거실을 돌며 청소한다
 const IDLE = { run: { aircon: 0, airconW: 0, purifier: 0, oven: 0 }, vac: 'clean', curtain: 0, window: 0 };
-const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?q=high(고화질), ?look=basic, ?fps(장 수 표시)
+const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?q=high(고화질), ?look=basic, ?fps(장 수 표시), ?weather=bad|good(예시 날씨)
 // ?fps: 화면 오른쪽 위에 초당 장 수와 화질 상태를 띄운다(콘솔 없이 점검)
 function showFps() {
   const d = document.createElement('div');
@@ -586,11 +587,13 @@ function setView(kind, o) {
 $('viewTools').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 
 // ---------- 자동화 재생: 캐릭터가 걸어가며 단계가 진행된다 ----------
-let playToken = 0, playing = null;
+let playToken = 0, playing = null, playSteps = [];
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const WX_TAG = '<span class="wxTag">오늘 날씨</span>';
 function stopPlay() { playToken++; }
 async function play(a) {
-  const my = ++playToken; playing = a.id; drawAutos();
+  const steps = stepsFor(a, wx);   // 재생을 시작할 때의 날씨로 단계를 정한다
+  const my = ++playToken; playing = a.id; playSteps = steps; drawAutos();
   const cap = $('caption'), sp = spots();
   const lis = () => document.querySelectorAll(`#autos [data-auto="${a.id}"] li`);
   scene.highlight([]);
@@ -598,8 +601,8 @@ async function play(a) {
   // 문밖에서 시작하는 장면은 집 바깥쪽에서 비스듬히 바라본다
   const e = entryOf(walls3d);
   setView('follow', a.start === 'outside' && e ? { yaw: Math.atan2(-e.nx + e.ny * 0.7, -e.ny - e.nx * 0.7) } : null);
-  for (let i = 0; i < a.steps.length; i++) {
-    const s = a.steps[i];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
     if (s.pre) scene.applyFx(s.pre);
     if (s.walk && sp[s.walk]) {
       cap.hidden = false; cap.innerHTML = `<b>${a.name}</b>이동 중…`;
@@ -608,7 +611,7 @@ async function play(a) {
     if (s.fx) scene.applyFx(s.fx);
     scene.highlight(s.dev);
     if (s.pose && sp[s.pose]) scene.pose(s.pose, sp[s.pose]);
-    cap.hidden = false; cap.innerHTML = `<b>${a.name} ${i + 1}/${a.steps.length}</b>${s.text}`;
+    cap.hidden = false; cap.innerHTML = `<b>${a.name} ${i + 1}/${steps.length}</b>${s.wx ? WX_TAG : ''}${s.text}`;
     lis().forEach((li, j) => { li.className = j === i ? 'now' : j < i ? 'past' : ''; });
     await wait(2100); if (my !== playToken) return;
   }
@@ -620,7 +623,7 @@ function drawAutos() {
     <button class="auto${a.id === playing ? ' on' : ''}" data-auto="${a.id}">
       <span class="t"><span aria-hidden="true">${a.icon}</span>${a.name}</span>
       <span class="w">${a.when}</span>
-      ${a.id === playing ? `<ol>${a.steps.map(s => `<li>${s.text}</li>`).join('')}</ol>` : `<span class="s">${a.summary}</span>`}
+      ${a.id === playing ? `<ol>${playSteps.map(s => `<li>${s.wx ? WX_TAG : ''}${s.text}</li>`).join('')}</ol>` : `<span class="s">${a.summary}</span>`}
     </button>`).join('');
 }
 $('autos').addEventListener('click', e => {
@@ -628,10 +631,24 @@ $('autos').addEventListener('click', e => {
   play(AUTOMATIONS.find(a => a.id === b.dataset.auto));
 });
 
+// ---------- 오늘 우리 동네 날씨(4단계) ----------
+let wx = null, wxSido = '서울', wxSeq = 0;   // 고른 시·도는 이번 방문 동안만 기억한다
+$('wxSido').innerHTML = SIDOS.map(s => `<option>${s}</option>`).join('');
+async function refreshWeather() {
+  const my = ++wxSeq;
+  $('wxSido').value = wxSido; wx = null;
+  $('wxText').textContent = '날씨를 불러오는 중…'; $('wxNote').textContent = '';
+  const w = await loadWeather(wxSido, QS.get('weather'));
+  if (my !== wxSeq) return;   // 그사이 시·도를 또 바꿨으면 늦게 온 결과는 버린다
+  wx = w;
+  $('wxText').textContent = bandText(w); $('wxNote').textContent = bandNote(w);
+}
+$('wxSido').addEventListener('change', e => { wxSido = e.target.value; refreshWeather(); });
+
 // ---------- 앱에 적용: 루틴 고르기 → 필요한 기기 → 구매하기 ----------
 const won = n => n.toLocaleString('ko-KR') + '원';
 const CART_KINDS = new Set(['iot', 'hub']);   // 장바구니에는 IoT 기기만 담는다. 가전은 이미 배치한 것으로 본다
-const devsOf = a => [...new Set(a.steps.flatMap(s => s.dev || []))].filter(t => CATALOG[t]);
+const devsOf = a => [...new Set(allStepsOf(a).flatMap(s => s.dev || []))].filter(t => CATALOG[t]);   // 날씨 때문에 생길 수 있는 단계의 기기까지 센다
 let picked = new Set();
 function cart() {
   const need = new Set(AUTOMATIONS.filter(a => picked.has(a.id)).flatMap(devsOf));
@@ -720,7 +737,7 @@ function go(n) {
   if (n === 3) {
     show3D(false); scene.applyFx({ mood: 1, lights: 0, tv: false, door: false, ...IDLE }); scene.highlight([]);
   }
-  if (n === 4) { buildIot(); show3D(true); scene.applyFx({ mood: 1, lights: 0.6, tv: false, door: false, ...IDLE }); scene.highlight([]); drawAutos(); }
+  if (n === 4) { buildIot(); show3D(true); scene.applyFx({ mood: 1, lights: 0.6, tv: false, door: false, ...IDLE }); scene.highlight([]); drawAutos(); refreshWeather(); }
   if (n === 5) { buildIot(); drawGuide(); }
   if (n === 3 || n === 4) setView('iso');
 }
