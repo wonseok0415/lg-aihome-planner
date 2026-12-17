@@ -431,7 +431,8 @@ function makeChar() {
 const lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 // ---------- 장면 ----------
-export function createScene(host, { look = 'lite' } = {}) {
+// speed: 시간 배율(첫 화면 미리보기는 걷기·조명 변화를 빠르게 돌린다). interactive=false면 끌기·키보드 입력을 받지 않는다
+export function createScene(host, { look = 'lite', speed = 1, interactive = true } = {}) {
   const L = LOOKS[look] || LOOKS.lite;
   // lit은 계단 현상을 SMAA가 맡고, lite는 속도를 위해 끈다
   const renderer = new THREE.WebGLRenderer({ antialias: L.aa, powerPreference: 'high-performance' });
@@ -871,7 +872,7 @@ export function createScene(host, { look = 'lite' } = {}) {
     // -3ms 여유는 화면 갱신 간격이 조금 흔들려도 30장이 15장으로 떨어지지 않게 하기 위해서다
     if (now - lastDraw < FRAME_MS - 3) return;
     lastDraw = now;
-    const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+    const raw = (now - last) / 1000, dt = Math.min(0.05, raw) * speed; last = now;
     if (!host.offsetParent) return;
     // ---- 자동 품질: 30장도 못 지키면(평균 45ms 넘음) 모서리 그늘 끄기 → 후처리 전체 끄기 → 해상도 낮추기 순으로 줄이고,
     // 10초 넘게 여유가 있으면 반대 순서로 되돌린다. 1초 넘게 멈춘 건 창 전환으로 보고 건너뛴다
@@ -1064,7 +1065,7 @@ export function createScene(host, { look = 'lite' } = {}) {
   const KEY = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
   window.addEventListener('keydown', e => {
     const k = KEY[e.code];
-    if (!k || !host.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!k || !interactive || !host.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
     keys.add(k); e.preventDefault();
   });
   window.addEventListener('keyup', e => { const k = KEY[e.code]; if (k) keys.delete(k); });

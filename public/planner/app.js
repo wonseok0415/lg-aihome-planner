@@ -121,17 +121,20 @@ function relayout() {
 function afterStructure() {
   if (!plan.touched) relayout(); else layoutCtx = autoLayout(plan, computeWalls(plan).gaps).ctx;
 }
-function buildIot() {
-  const { gaps } = computeWalls(plan);
-  iot = iotLayout(plan, gaps, layoutCtx).map(d => ({ id: newId(), ...d }));
+function buildIot() { iot = iotFor(plan, layoutCtx); }
+// 도면 p에 제안할 IoT 제품 자리(첫 화면 미리보기는 고객 도면과 따로 샘플 도면으로 부른다)
+function iotFor(p, ctx) {
+  const { gaps } = computeWalls(p);
+  let list = iotLayout(p, gaps, ctx).map(d => ({ id: newId(), ...d }));
   // 허브와 공기질 센서는 TV장 위에 올려 두므로, TV장을 옮겼으면 따라간다
-  const con = plan.items.find(i => i.type === 'console');
+  const con = p.items.find(i => i.type === 'console');
   for (const [type, lx] of [['hub', 0.78], ['airsensor', -0.78]]) {
-    const d = iot.find(i => i.type === type); if (!d) continue;
-    if (!con) { iot = iot.filter(i => i !== d); continue; }
+    const d = list.find(i => i.type === type); if (!d) continue;
+    if (!con) { list = list.filter(i => i !== d); continue; }
     const rad = con.rot * Math.PI / 180;
     d.x = r2(con.x + Math.cos(rad) * lx); d.y = r2(con.y - Math.sin(rad) * lx);
   }
+  return list;
 }
 
 // ---------- 벽 끌기: 같은 선 위에 맞닿은 방들이 함께 늘고 줄어 빈 바닥이 생기지 않는다 ----------
@@ -508,12 +511,13 @@ function porchOf(e) {
               : { x0: e.x - 1.2, x1: e.x + 1.2, y0: Math.min(e.y, e.y + oy), y1: Math.max(e.y, e.y + oy) };
 }
 // 캐릭터가 서는 자리. 가구 기준 좌표(옆 lx, 앞 lz)를 도면 좌표로 바꾼다
-function spots() {
+const spots = () => spotsOf(plan, iot, walls3d);
+function spotsOf(p, list, walls) {
   const from = (it, lx, lz) => { const a = (it.rot || 0) * Math.PI / 180; return { x: it.x + lx * Math.cos(a) + lz * Math.sin(a), y: it.y - lx * Math.sin(a) + lz * Math.cos(a) }; };
-  const one = t => plan.items.find(i => i.type === t);
-  const liv = plan.rooms.find(r => r.type === 'living') || plan.rooms[0];
+  const one = t => p.items.find(i => i.type === t);
+  const liv = p.rooms.find(r => r.type === 'living') || p.rooms[0];
   const home = { x: liv.x + liv.w / 2, y: liv.y + liv.h / 2 };
-  const e = entryOf(walls3d), s = { home };
+  const e = entryOf(walls), s = { home };
   s.outside = e ? { x: e.x - e.nx * 1.6, y: e.y - e.ny * 1.6 } : home;
   s.doorFront = e ? { x: e.x - e.nx * 0.75, y: e.y - e.ny * 0.75 } : home;
   s.entryIn = e ? { x: e.x + e.nx * 0.9, y: e.y + e.ny * 0.9 } : home;
@@ -522,11 +526,11 @@ function spots() {
   if (one('sofa')) s.sit = { ...from(one('sofa'), 0, 0.12), rot: one('sofa').rot };
   if (one('bed')) s.lie = { ...from(one('bed'), -0.38, 0.6), rot: one('bed').rot };
   s.kitchen = one('counter') ? from(one('counter'), 0, 0.8) : home;
-  const ds = iot.find(i => i.type === 'doorsensor');
+  const ds = list.find(i => i.type === 'doorsensor');
   s.window = ds ? from(ds, 0.6, 0.7) : home;
   // 거실에서 가장 넓은 창 앞: 창쪽을 보고 서서 창을 민다(scene3d가 여는 창과 같은 창)
-  const lr = plan.rooms.filter(r => r.type === 'living').sort((p, q) => q.w * q.h - p.w * p.h)[0];
-  const wg = lr && walls3d.gaps.filter(g => g.type === 'window' && windowOnRoom(g, lr)).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
+  const lr = p.rooms.filter(r => r.type === 'living').sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  const wg = lr && walls.gaps.filter(g => g.type === 'window' && windowOnRoom(g, lr)).sort((a, b) => (b.b - b.a) - (a.b - a.a))[0];
   if (wg) {
     const n = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[wg.side], m = (wg.a + wg.b) / 2;
     const mx = wg.axis === 'h' ? m : wg.pos, my = wg.axis === 'h' ? wg.pos : m;
@@ -555,21 +559,26 @@ function show3D(withIot) {
   $('three').hidden = false; closeCard();
   if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : QS.get('q') === 'high' ? 'lit' : 'lite' }); window.plannerQuality = scene.quality; if (QS.has('fps')) showFps(); scene.onLabel(openCard); }   // 콘솔 확인용
   scene.resize();
-  const walls = walls3d = computeWalls(plan);
+  walls3d = buildInto(scene, plan, withIot ? iot : null);
+  // 캐릭터는 현관문 밖에서 문을 바라보고 시작한다. 귀가 웰컴이 같은 자리에서 시작해 자연스럽게 이어진다
+  const sp = spots(), e = entryOf(walls3d);
+  scene.place(sp.outside.x, sp.outside.y, e ? Math.atan2(e.nx, e.ny) : undefined);
+}
+// 3D 장면 sc에 도면 p를 짓는다. list(IoT 제품)를 주면 함께 놓고 이름표를 단다. 계산한 벽을 돌려준다
+function buildInto(sc, p, list) {
+  const walls = computeWalls(p);
   // 카메라는 현관 바깥쪽에 둔다: 현관문 밖에서 시작하는 캐릭터와 현관문이 화면 앞쪽에 보인다.
   // 현관이 없으면 거실의 큰 창 쪽에 둔다
-  const b = bbox(plan), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  const liv = plan.rooms.find(r => r.type === 'living') || plan.rooms[0];
-  const win = plan.openings.filter(o => o.room === liv.id && o.type === 'window').sort((p, q) => q.width - p.width)[0];
+  const b = bbox(p), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const liv = p.rooms.find(r => r.type === 'living') || p.rooms[0];
+  const win = p.openings.filter(o => o.room === liv.id && o.type === 'window').sort((a, c) => c.width - a.width)[0];
   const ent = entryOf(walls);
   const front = ent ? [-ent.nx, -ent.ny] : { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[win ? win.side : 'S'];
   let side = [-front[1], front[0]];
   if (side[0] * (liv.x + liv.w / 2 - cx) + side[1] * (liv.y + liv.h / 2 - cy) > 0) side = [-side[0], -side[1]];
-  scene.build(plan, walls, withIot ? [...plan.items, ...iot] : plan.items, { showIot: withIot, labels: true, front, side, entry: entryOf(walls), porch: porchOf(entryOf(walls)) });
-  scene.setNav(buildNav(plan, walls, plan.items, porchOf(entryOf(walls))));
-  // 캐릭터는 현관문 밖에서 문을 바라보고 시작한다. 귀가 웰컴이 같은 자리에서 시작해 자연스럽게 이어진다
-  const sp = spots(), e = entryOf(walls3d);
-  scene.place(sp.outside.x, sp.outside.y, e ? Math.atan2(e.nx, e.ny) : undefined);
+  sc.build(p, walls, list ? [...p.items, ...list] : p.items, { showIot: !!list, labels: true, front, side, entry: ent, porch: porchOf(ent) });
+  sc.setNav(buildNav(p, walls, p.items, porchOf(ent)));
+  return walls;
 }
 // ---------- 제품 카드: 3D 이름표를 누르면 그 제품의 특징과 기능을 보여 준다 ----------
 let cardType = null, cardFrom = null;
@@ -612,28 +621,40 @@ function stopPlay() { playToken++; }
 async function play(a) {
   const steps = stepsFor(a, wx);   // 재생을 시작할 때의 날씨로 단계를 정한다
   const my = ++playToken; playing = a.id; playSteps = steps; drawAutos();
-  const cap = $('caption'), sp = spots();
+  const cap = $('caption');
   const lis = () => document.querySelectorAll(`#autos [data-auto="${a.id}"] li`);
-  scene.highlight([]);
-  if (a.start && sp[a.start]) scene.place(sp[a.start].x, sp[a.start].y);
   // 캐릭터를 따라가지 않고 집 전체를 한 화면에 두어, 기기들이 어떻게 함께 동작하는지 한눈에 보이게 한다
   setView('iso');
+  const ok = await perform(scene, spots(), a, steps, () => my === playToken, {
+    onWalk: () => { cap.hidden = false; cap.innerHTML = `<b>${a.name}</b>이동 중…`; },
+    onStep: (i, s) => {
+      cap.hidden = false; cap.innerHTML = `<b>${a.name} ${i + 1}/${steps.length}</b>${s.wx ? WX_TAG : ''}${s.text}`;
+      lis().forEach((li, j) => { li.className = j === i ? 'now' : j < i ? 'past' : ''; });
+    },
+  });
+  if (!ok) return;
+  lis().forEach(li => { li.className = 'past'; });
+  cap.innerHTML = `<b>${a.name}</b>완료 — 다시 누르면 처음부터 재생합니다`;
+}
+// 자동화 a의 단계를 장면 sc에서 차례로 보여 준다. alive()가 false가 되면(다른 재생이 시작되면) 멈추고 false를 돌려준다
+async function perform(sc, sp, a, steps, alive, { hold = 2100, onWalk, onStep } = {}) {
+  sc.highlight([]);
+  if (a.start && sp[a.start]) sc.place(sp[a.start].x, sp[a.start].y);
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
-    if (s.pre) scene.applyFx(s.pre);
+    if (s.pre) sc.applyFx(s.pre);
     if (s.walk && sp[s.walk]) {
-      cap.hidden = false; cap.innerHTML = `<b>${a.name}</b>이동 중…`;
-      await scene.walkTo(sp[s.walk].x, sp[s.walk].y); if (my !== playToken) return;
+      if (onWalk) onWalk();
+      await sc.walkTo(sp[s.walk].x, sp[s.walk].y); if (!alive()) return false;
     }
-    if (s.fx) scene.applyFx(s.fx);
-    scene.highlight(s.dev);
-    if (s.pose && sp[s.pose]) scene.pose(s.pose, sp[s.pose]);
-    cap.hidden = false; cap.innerHTML = `<b>${a.name} ${i + 1}/${steps.length}</b>${s.wx ? WX_TAG : ''}${s.text}`;
-    lis().forEach((li, j) => { li.className = j === i ? 'now' : j < i ? 'past' : ''; });
-    await wait(2100); if (my !== playToken) return;
+    if (s.fx) sc.applyFx(s.fx);
+    sc.highlight(s.dev);
+    if (s.pose && sp[s.pose]) sc.pose(s.pose, sp[s.pose]);
+    if (onStep) onStep(i, s);
+    await wait(hold); if (!alive()) return false;
   }
-  scene.highlight([]); lis().forEach(li => { li.className = 'past'; });
-  cap.innerHTML = `<b>${a.name}</b>완료 — 다시 누르면 처음부터 재생합니다`;
+  sc.highlight([]);
+  return true;
 }
 function drawAutos() {
   $('autos').innerHTML = AUTOMATIONS.map(a => `
@@ -726,6 +747,53 @@ $('buyBtn').addEventListener('click', () => {
 $('doneClose').addEventListener('click', () => $('done').close());
 $('doneRestart').addEventListener('click', () => { $('done').close(); maxStep = 1; go(1); });
 
+// ---------- 첫 화면 미리보기: 샘플 집에서 자동화 6가지가 저절로 이어서 재생된다 ----------
+// 고객이 고치는 도면(plan)과 섞이지 않게 도면과 3D 장면을 따로 둔다. 3단계(자동화 제안)의 재생보다 빠르게 돌린다
+const HERO = { speed: 1.8, hold: 1100, gap: 900 };   // speed: 걷기·조명 변화 배율, hold: 단계마다 머무는 시간(ms), gap: 자동화 사이 쉬는 시간(ms)
+let hero = null, heroToken = 0, heroAt = 0;
+async function heroPrepare() {
+  if (hero) return hero;
+  if (!original) original = await (await fetch('plan.json', { cache: 'no-cache' })).json();
+  if (step !== 1) return null;   // 주소 옵션(?step=)으로 바로 다른 단계를 연 경우에는 만들지 않는다
+  const p = structuredClone(original);
+  const res = autoLayout(p, computeWalls(p).gaps);
+  p.items = res.items.map(d => ({ id: newId(), ...d }));
+  const list = iotFor(p, res.ctx);
+  const sc = createScene($('heroScene'), { look: 'lite', speed: HERO.speed, interactive: false });
+  sc.resize();
+  const walls = buildInto(sc, p, list);
+  sc.applyFx({ mood: 1, lights: 0.6, tv: false, door: false, ...IDLE }); sc.highlight([]);
+  sc.setView('iso');
+  $('heroSpin').hidden = true;
+  $('heroBar').innerHTML = AUTOMATIONS.map(() => '<i></i>').join('');
+  return (hero = { sc, sp: spotsOf(p, list, walls) });
+}
+function heroShow(i, text) {
+  const a = AUTOMATIONS[i];
+  $('heroIc').textContent = a.icon; $('heroName').textContent = a.name; $('heroText').textContent = text;
+  [...$('heroBar').children].forEach((x, j) => x.classList.toggle('on', j === i));
+}
+async function heroRun() {
+  const my = ++heroToken, alive = () => my === heroToken && step === 1;
+  let h = null;
+  try { h = await heroPrepare(); } catch (e) { console.warn('첫 화면 미리보기를 만들지 못했습니다', e); }
+  if (!h || !alive()) return;
+  // 움직임 줄이기를 켠 고객에게는 장면만 보여 주고 재생하지 않는다
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { heroShow(heroAt, AUTOMATIONS[heroAt].summary); return; }
+  while (alive()) {
+    const a = AUTOMATIONS[heroAt];
+    heroShow(heroAt, '이동 중…');
+    const ok = await perform(h.sc, h.sp, a, stepsFor(a, null), alive, {
+      hold: HERO.hold,
+      onWalk: () => { $('heroText').textContent = '이동 중…'; },
+      onStep: (i, s) => { $('heroText').textContent = s.text; },
+    });
+    if (!ok) return;
+    heroAt = (heroAt + 1) % AUTOMATIONS.length;
+    await wait(HERO.gap);
+  }
+}
+
 // ---------- 단계 이동 ----------
 // 단계 번호는 1·2·4·5를 쓴다(3은 예전의 "3D로 보기"로, 지금은 2단계와 한 화면이다. ?step=3 같은 옛 주소가 그대로 열리도록 번호를 비워 둔다)
 const NEXT = { 2: '자동화 제안 받기 →', 4: '내 ThinQ 앱에 적용하기 →', 5: '처음부터 다시' };
@@ -740,6 +808,7 @@ function go(n) {
   if (n >= 4 && (!plan || !plan.rooms.length)) { n = 2; }   // 방이 하나도 없으면 자동화로 넘어가지 않는다
   stopPlay(); playing = null; $('caption').hidden = true;
   step = n; maxStep = Math.max(maxStep, n);
+  if (n === 1) heroRun(); else heroToken++;   // 첫 화면을 떠나면 미리보기 재생을 멈춘다
   $('s1').hidden = n !== 1; $('work').hidden = !(n === 2 || n === 4); $('s5').hidden = n !== 5;
   $('work').classList.toggle('dual', n === 2);
   for (const p of [2, 4]) $('p' + p).hidden = n !== p;
