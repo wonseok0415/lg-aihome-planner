@@ -456,6 +456,45 @@ export function createScene(host, { look = 'lite' } = {}) {
   scene.environmentIntensity = 0.45;
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 
+  // ---- 날씨: 배경색·안개·햇빛 세기·비/눈. setWeather(null)이면 맑은 낮으로 되돌린다
+  const DAY0 = DAY.clone(), DAYG0 = DAYG.clone(), GRAY = new THREE.Color('#9aa2ab'), GRAYG = new THREE.Color('#aaa9a5'), HAZE = new THREE.Color('#d2c4a8');
+  let wxSun = 1, precip = null;
+  const DROPS = 900, BOX = 10;
+  function makePrecip(snow) {
+    const n = snow ? 3 : 6, pos = new Float32Array(DROPS * n), vel = new Float32Array(DROPS);
+    for (let i = 0; i < DROPS; i++) {
+      vel[i] = snow ? 0.8 + Math.random() * 0.8 : 11 + Math.random() * 4;
+      const o = i * n, x = (Math.random() * 2 - 1) * BOX, y = Math.random() * 14, z = (Math.random() * 2 - 1) * BOX;
+      pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      if (!snow) { pos[o + 3] = x; pos[o + 4] = y + 0.55; pos[o + 5] = z; }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const obj = snow ? new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, transparent: true, opacity: 0.85, depthWrite: false }))
+                     : new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x5f7a99, transparent: true, opacity: 0.8, depthWrite: false }));
+    obj.frustumCulled = false; obj.renderOrder = 6; scene.add(obj);
+    return { obj, pos, vel, snow, n };
+  }
+  function setWeather(w) {
+    if (precip) { scene.remove(precip.obj); precip.obj.geometry.dispose(); precip.obj.material.dispose(); precip = null; }
+    const cloud = w ? Math.max({ '맑음': 0, '구름많음': 0.5, '흐림': 1 }[w.sky] ?? 0, w.rainLater ? 0.85 : 0) : 0;
+    const haze = w ? ({ '나쁨': 0.4, '매우나쁨': 0.65 }[w.pm] ?? 0) : 0;
+    DAY.copy(DAY0).lerp(GRAY, cloud * 0.7).lerp(HAZE, haze); DAYG.copy(DAYG0).lerp(GRAYG, cloud * 0.5).lerp(HAZE, haze * 0.5);
+    scene.fog.near = 34 - haze * 20; scene.fog.far = 95 - haze * 50;
+    wxSun = 1 - 0.38 * cloud - 0.15 * haze;
+    if (w && w.rainLater) precip = makePrecip(w.temp <= 1);
+  }
+  function stepPrecip(dt) {
+    if (!precip) return;
+    const { pos, vel, snow, n } = precip;
+    for (let i = 0; i < DROPS; i++) {
+      const o = i * n; let y = pos[o + 1] - vel[i] * dt;
+      if (snow) pos[o] += Math.sin(t0 + i) * dt * 0.25;
+      if (y < -0.3) { y += 14.3; pos[o] = (Math.random() * 2 - 1) * BOX; pos[o + 2] = (Math.random() * 2 - 1) * BOX; if (!snow) { pos[o + 3] = pos[o]; pos[o + 5] = pos[o + 2]; } }
+      pos[o + 1] = y; if (!snow) pos[o + 4] = y + 0.55;
+    }
+    precip.obj.geometry.attributes.position.needsUpdate = true;
+  }
+
   const hemi = new THREE.HemisphereLight(0xffffff, 0xe6dfd2, 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight(L.sunColor, 2.3); sun.position.set(-7, 15, 9); sun.castShadow = true;
   sun.shadow.mapSize.set(L.shadowMap, L.shadowMap); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
@@ -889,7 +928,8 @@ export function createScene(host, { look = 'lite' } = {}) {
     for (const g of st.glows) g.m.emissiveIntensity = g.base + g.k * (cur.run[g.type] || 0) * (g.type === 'oven' ? 1 + Math.sin(t0 * 3) * 0.07 : 1);
     if (st.vac && nav) moveVac(dt, pos);
     const md = Math.pow(Math.max(0, cur.mood), 1.8);   // 어두운 장면이 확실히 어두워지도록
-    hemi.intensity = 0.1 + 0.6 * md; sun.intensity = 0.04 + 2.36 * md; scene.environmentIntensity = 0.06 + 0.26 * md;
+    hemi.intensity = 0.1 + 0.6 * md; sun.intensity = (0.04 + 2.36 * md) * wxSun; scene.environmentIntensity = 0.06 + 0.26 * md;
+    stepPrecip(dt);
     scene.background.copy(DUSK).lerp(DAY, cur.mood); scene.fog.color.copy(scene.background); groundM.color.copy(DUSKG).lerp(DAYG, cur.mood);
     for (const m of st.marks) {
       m.t += dt; const u = Math.min(1, m.t / 0.8), i = Math.min(23, Math.floor(u * 24)), fr = u * 24 - i;
@@ -1023,5 +1063,5 @@ export function createScene(host, { look = 'lite' } = {}) {
 
   // quality(): 지금 효과 상태(확인용). 버벅이면 ao → post 순으로 꺼지고 pr이 낮아진다. ms는 프레임 시간 평균
   const quality = () => ({ look, post: usePost, ao: !!(usePost && gtao && gtao.enabled), pr: +pr.toFixed(2), ms: Math.round(ema * 1000), fps: Math.round(1 / ema), run: Object.fromEntries(Object.entries(cur.run).map(([k, v]) => [k, +v.toFixed(2)])), flows: st.flows.filter(f => f.mesh.visible).length, vac: st.vac ? (st.vac.mode === 'home' && !st.vac.path.length ? 'docked' : st.vac.mode) : null });
-  return { build, setView, highlight, applyFx, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; }, onLabel: f => { onLabel = f; } };
+  return { build, setView, highlight, applyFx, setWeather, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; }, onLabel: f => { onLabel = f; } };
 }
