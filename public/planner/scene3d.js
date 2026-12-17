@@ -3,6 +3,19 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CATALOG } from './catalog.js';
+// 후처리: three.js 0.170.0 공식 파일 (docs/specs/planner-3d-lighting)
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// 3D 모습: 'lit'은 비교 화면에서 고른 C(모서리 그늘·따뜻한 햇빛·부드러운 그림자), 'basic'은 이전 모습(?look=basic으로 비교)
+// 햇빛·주변 빛·반사 세기는 장면 밝기(mood)에 따라 매 프레임 정해지므로 여기서 바꾸지 않는다
+const LOOKS = {
+  lit: { post: true, ao: 1.1, aoRadius: 0.6, exposure: 1.05, sunColor: new THREE.Color(0xffefdc).lerp(new THREE.Color(0xffd9b0), 0.6), shadowType: THREE.PCFShadowMap, shadowRadius: 5, shadowMap: 2048 },
+  basic: { post: false, ao: 0, aoRadius: 0.6, exposure: 0.95, sunColor: new THREE.Color(0xffefdc), shadowType: THREE.PCFSoftShadowMap, shadowRadius: 3, shadowMap: 1536 },
+};
 
 const PI = Math.PI;
 const H = 2.4, T = 0.14, DOOR_H = 2.08;
@@ -375,12 +388,13 @@ function makeChar() {
 const lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 // ---------- 장면 ----------
-export function createScene(host) {
+export function createScene(host, { look = 'lit' } = {}) {
+  const L = LOOKS[look] || LOOKS.lit;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   let pr = Math.min(window.devicePixelRatio || 1, 1.5), slow = 0, fast = 0;   // 느리면 해상도를 낮춰 움직임을 부드럽게 유지
   renderer.setPixelRatio(pr);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = L.exposure;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = L.shadowType;
   host.append(renderer.domElement);
   const canvas = renderer.domElement; canvas.style.touchAction = 'none';
   const labelLayer = document.createElement('div'); labelLayer.className = 'tag3dLayer'; labelLayer.setAttribute('aria-hidden', 'true');
@@ -396,9 +410,17 @@ export function createScene(host) {
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0xe6dfd2, 1.0); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffefdc, 2.3); sun.position.set(-7, 15, 9); sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3; scene.add(sun);
+  const sun = new THREE.DirectionalLight(L.sunColor, 2.3); sun.position.set(-7, 15, 9); sun.castShadow = true;
+  sun.shadow.mapSize.set(L.shadowMap, L.shadowMap); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = L.shadowRadius; scene.add(sun);
+  // 후처리: 장면 → 모서리 그늘(GTAO) → 계단 현상 줄이기(SMAA) → 색 출력. 'basic'이면 쓰지 않는다
+  let composer = null, gtao = null, aoDrops = 0;
+  if (L.post) {
+    composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+    gtao = new GTAOPass(scene, camera, 1, 1); gtao.blendIntensity = L.ao; gtao.updateGtaoMaterial({ radius: L.aoRadius }); composer.addPass(gtao);
+    composer.addPass(new SMAAPass(1, 1)); composer.addPass(new OutputPass());
+  }
+  const setPR = v => { pr = v; renderer.setPixelRatio(pr); if (composer) { composer.setPixelRatio(pr); composer.setSize(host.clientWidth, host.clientHeight); } };
   const groundM = new THREE.MeshStandardMaterial({ color: DAYG.clone(), roughness: 1 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundM); ground.rotation.x = -PI / 2; ground.position.y = -0.31; ground.receiveShadow = true; scene.add(ground);
 
@@ -649,8 +671,11 @@ export function createScene(host) {
     const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
     if (!host.offsetParent) return;
     if (raw < 0.2) {
-      if (raw > 0.026) { fast = 0; if (++slow > 25 && pr > 0.8) { pr = Math.max(0.8, pr - 0.2); renderer.setPixelRatio(pr); slow = 0; } }
-      else if (raw < 0.019) { slow = 0; if (++fast > 600 && pr < Math.min(window.devicePixelRatio || 1, 1.5)) { pr += 0.1; renderer.setPixelRatio(pr); fast = 0; } }
+      // 버벅이면 모서리 그늘을 먼저 끄고, 그래도 느리면 해상도를 낮춘다. 여유가 생기면 반대 순서로 되돌린다
+      const prMax = Math.min(window.devicePixelRatio || 1, 1.5);
+      // 그늘을 켜면 다시 느려지는 기기에서 켜졌다 꺼졌다 깜박이지 않도록, 두 번 꺼지면 다시 켜지 않는다
+      if (raw > 0.026) { fast = 0; if (++slow > 25) { if (gtao && gtao.enabled) { gtao.enabled = false; aoDrops++; } else if (pr > 0.8) setPR(Math.max(0.8, pr - 0.2)); slow = 0; } }
+      else if (raw < 0.019) { slow = 0; if (++fast > 600) { if (pr < prMax) setPR(Math.min(prMax, pr + 0.1)); else if (gtao && !gtao.enabled && aoDrops < 2) gtao.enabled = true; fast = 0; } }
     }
     t0 += dt;
     // ---- 캐릭터 이동: 키보드가 우선, 없으면 경로 따라가기
@@ -737,7 +762,7 @@ export function createScene(host) {
     }
     // ---- 이름표: 따라가기에서는 캐릭터 근처와 지금 동작하는 기기만, 현관 시점에서는 문 근처만
     const pulse = 1.1 + Math.sin(t0 * 5) * 0.06;
-    renderer.render(scene, camera);
+    if (composer) composer.render(); else renderer.render(scene, camera);
     const lw = host.clientWidth, lh = host.clientHeight;
     const tagH = +(LABEL_H * camera.projectionMatrix.elements[5] * lh / 2).toFixed(1);
     if (tagH !== lastTagH) { labelLayer.style.setProperty('--lh', `${tagH}px`); lastTagH = tagH; for (const l of st.labels) l.w = 0; }
@@ -769,7 +794,7 @@ export function createScene(host) {
   renderer.setAnimationLoop(tick);
   function resize() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h); if (composer) composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
     if (mode === 'top' || mode === 'iso') distT = fit(pitchT, yawT);
   }
   new ResizeObserver(resize).observe(host);
@@ -823,5 +848,7 @@ export function createScene(host) {
   window.addEventListener('keyup', e => { const k = KEY[e.code]; if (k) keys.delete(k); });
   window.addEventListener('blur', () => keys.clear());
 
-  return { build, setView, highlight, applyFx, resize, walkTo, place, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; } };
+  // quality(): 지금 효과 상태(확인용). 버벅이면 ao가 먼저 꺼지고 pr이 낮아진다
+  const quality = () => ({ look, ao: !!(gtao && gtao.enabled), pr: +pr.toFixed(2) });
+  return { build, setView, highlight, applyFx, resize, walkTo, place, quality, pose: setPose, setNav: n => { nav = n; }, onUserWalk: f => { onUserWalk = f; } };
 }

@@ -4,6 +4,7 @@ import { createScene } from './scene3d.js';
 import { buildNav } from './nav.js';
 
 // ---------- 공통 ----------
+const QS = new URLSearchParams(location.search);   // 주소 옵션: ?step=3|4, ?look=basic
 const ROOM_FILL = { living: '#efe2cb', bedroom: '#ecdcc2', bath: '#dfe4e5', balcony: '#ececea', entrance: '#dcd8cd', hall: '#efe2cb', storage: '#e6e2d6' };
 const ROOM_TYPES = { living: '거실·주방', bedroom: '침실', bath: '욕실', hall: '복도', entrance: '현관', balcony: '발코니', storage: '창고' };
 const OP_TYPES = { door: '문', window: '창', open: '트인 곳', entry: '현관문' };
@@ -516,7 +517,7 @@ function spots() {
 }
 function show3D(withIot) {
   $('three').hidden = false;
-  if (!scene) scene = createScene($('three'));
+  if (!scene) { scene = createScene($('three'), { look: QS.get('look') === 'basic' ? 'basic' : 'lit' }); window.plannerQuality = scene.quality; }   // 콘솔 확인용
   scene.resize();
   const walls = walls3d = computeWalls(plan);
   // 카메라는 현관 바깥쪽에 둔다: 현관문 밖에서 시작하는 캐릭터와 현관문이 화면 앞쪽에 보인다.
@@ -718,3 +719,8 @@ $('useSample').addEventListener('click', () => start('images/sample_plan.png', f
 $('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) start(URL.createObjectURL(f), true); });
 
 go(1);
+// 주소 옵션: ?step=3|4 는 샘플 도면으로 그 단계의 3D 화면을 바로 연다(전후 비교·확인용, ?look=basic과 함께 쓴다)
+{
+  const n = +QS.get('step');
+  if (n === 3 || n === 4) start('images/sample_plan.png', false).then(() => { $('busy').hidden = true; for (let s = 3; s <= n; s++) go(s); });
+}

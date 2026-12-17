@@ -38,7 +38,7 @@ PC에 다른 글꼴(LG스마트체 등)이 설치돼 있어도 누구에게나 P
 | `nav.js` | 캐릭터 길 찾기(0.1m 격자) |
 | `plan.json` | 샘플 도면(방·문·창) |
 | `images/` | 샘플 평면도, 로고 |
-| `vendor/three/` | three.js 0.170.0 (MIT, 필요한 파일 2개만) |
+| `vendor/three/` | three.js 0.170.0 (MIT): 본체, 실내 반사 환경, 후처리(모서리 그늘·계단 현상 줄이기)에 필요한 파일만 |
 | `vendor/pretendard/` | Pretendard 1.3.9 가변 글꼴, 한글 조각 파일(SIL OFL) |
 
 저장소 루트
