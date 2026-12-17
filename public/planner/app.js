@@ -637,10 +637,11 @@ $('wxSido').innerHTML = SIDOS.map(s => `<option>${s}</option>`).join('');
 async function refreshWeather() {
   const my = ++wxSeq;
   $('wxSido').value = wxSido; wx = null;
+  scene.setWeather(null);
   $('wxText').textContent = '날씨를 불러오는 중…'; $('wxNote').textContent = '';
   const w = await loadWeather(wxSido, QS.get('weather'));
   if (my !== wxSeq) return;   // 그사이 시·도를 또 바꿨으면 늦게 온 결과는 버린다
-  wx = w;
+  wx = w; scene.setWeather(w);
   $('wxText').textContent = bandText(w); $('wxNote').textContent = bandNote(w);
 }
 $('wxSido').addEventListener('change', e => { wxSido = e.target.value; refreshWeather(); });
@@ -734,6 +735,7 @@ function go(n) {
   }
   if (n !== 3 && n !== 4) closeCard();
   if (n === 2) { tool = 'select'; fitView(); draw2D(); }
+  if (n !== 4) { wxSeq++; if (scene) scene.setWeather(null); }   // 날씨 배경은 4단계에서만
   if (n === 3) {
     show3D(false); scene.applyFx({ mood: 1, lights: 0, tv: false, door: false, ...IDLE }); scene.highlight([]);
   }
